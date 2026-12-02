@@ -61,7 +61,7 @@ emit_coverage_summary(
 - coverage:
 
   A `covr` coverage object returned by
-  [`covr::package_coverage()`](http://covr.r-lib.org/reference/package_coverage.md).
+  [`covr::package_coverage()`](https://covr.r-lib.org/reference/package_coverage.html).
   If `NULL` (default), coverage is computed automatically.
 
 - allow_fail:
