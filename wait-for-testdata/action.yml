@@ -15,13 +15,16 @@ inputs:
     description: "Seconds between polls of gsm.datasim's index.json (pushes)."
     default: "30"
   index-timeout:
-    description: "Seconds to wait for the post-merge build before failing (pushes)."
-    default: "2700"
+    description: "Seconds to wait for the post-merge build before failing (pushes). Covers gsm.datasim's scheduled build interval, GitHub's delay in starting scheduled runs, and the build itself."
+    default: "5400"
 
 outputs:
   needed:
     description: "'true' if this package is a test data input and the event uses fresh data."
     value: ${{ steps.needs.outputs.needed || 'false' }}
+  superseded:
+    description: "'true' if a push's commit was replaced on its branch before its build appeared. Also exported as GSM_TESTDATA_SUPERSEDED=true, which check-r-package, coverage and pkgdown-core use to skip their work (successfully)."
+    value: ${{ steps.index.outputs.superseded || 'false' }}
   snapshot-dir:
     description: "Directory exported as GSM_TESTDATA_SNAPSHOT, if any."
     value: ${{ steps.bundle.outputs.snapshot-dir || steps.index.outputs.snapshot-dir }}
@@ -54,3 +57,6 @@ runs:
         interval: ${{ inputs.index-interval }}
         timeout: ${{ inputs.index-timeout }}
         download: "true"
+        # Only branch heads are guaranteed a build; stop waiting (without
+        # failing) once a newer merge replaces this commit.
+        on-superseded: skip

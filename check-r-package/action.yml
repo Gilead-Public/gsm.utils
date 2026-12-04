@@ -37,7 +37,14 @@ inputs:
 runs:
   using: "composite"
   steps:
+    # Set by wait-for-testdata when a newer merge replaced this commit before
+    # its test data was built; the newer commit's run does the check.
+    - name: Skip superseded commit
+      if: env.GSM_TESTDATA_SUPERSEDED == 'true'
+      shell: bash
+      run: echo "::notice::Skipping R CMD check; this commit was superseded before its test data was built."
     - name: Check package
+      if: env.GSM_TESTDATA_SUPERSEDED != 'true'
       uses: r-lib/actions/check-r-package@v2
       with:
         args: ${{ inputs.args }}

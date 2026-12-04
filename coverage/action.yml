@@ -30,19 +30,27 @@ runs:
       with:
         token: ${{ inputs.token }}
 
+    # Set by wait-for-testdata when a newer merge replaced this commit before
+    # its test data was built; the newer commit's run computes coverage.
+    - name: Skip superseded commit
+      if: env.GSM_TESTDATA_SUPERSEDED == 'true'
+      shell: bash
+      run: echo "::notice::Skipping coverage; this commit was superseded before its test data was built."
+
     - name: Compute coverage
+      if: env.GSM_TESTDATA_SUPERSEDED != 'true'
       uses: $/coverage-compute
       with:
         token: ${{ inputs.token }}
 
     - name: Handle PR Coverage Comments
-      if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      if: env.GSM_TESTDATA_SUPERSEDED != 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
       uses: $/coverage-comment-pr
       with:
         token: ${{ inputs.token }}
 
     - name: Handle Release Summaries
-      if: github.event_name == 'release'
+      if: env.GSM_TESTDATA_SUPERSEDED != 'true' && github.event_name == 'release'
       uses: $/coverage-release
       with:
         token: ${{ inputs.token }}
