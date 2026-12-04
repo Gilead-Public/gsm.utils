@@ -73,7 +73,14 @@ jobs:
         uses: $/wait-for-testdata
         with:
           token: ${{ steps.token.outputs.token }}
+      # Set by wait-for-testdata when a newer merge replaced this commit before
+      # its test data was built; the newer commit's run deploys the site.
+      - name: Skip superseded commit
+        if: env.GSM_TESTDATA_SUPERSEDED == 'true'
+        shell: bash
+        run: echo "::notice::Skipping site build; this commit was superseded before its test data was built."
       - name: Build and deploy site
+        if: env.GSM_TESTDATA_SUPERSEDED != 'true'
         uses: $/pkgdown-deploy
         with:
           token: ${{ steps.token.outputs.token }}
