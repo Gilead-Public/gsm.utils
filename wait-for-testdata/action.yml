@@ -15,8 +15,8 @@ inputs:
     description: "Seconds between polls of gsm.datasim's index.json (pushes)."
     default: "30"
   index-timeout:
-    description: "Seconds to wait for the post-merge build before failing (pushes). Covers gsm.datasim's hourly scheduled build, GitHub's delay in starting scheduled runs, and the build itself (normally 3-4 minutes, sometimes 12+)."
-    default: "9000"
+    description: "Seconds to wait for the post-merge build before failing (pushes). Covers gsm.datasim's scheduled build (every 30 minutes), GitHub's delay in starting scheduled runs, and the build itself (normally 3-4 minutes, sometimes 12+)."
+    default: "5400"
 
 outputs:
   needed:
