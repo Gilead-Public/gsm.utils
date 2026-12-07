@@ -15,8 +15,8 @@ inputs:
     description: "Seconds between polls of gsm.datasim's index.json (pushes)."
     default: "30"
   index-timeout:
-    description: "Seconds to wait for the post-merge build before failing (pushes). Covers gsm.datasim's scheduled build (every 30 minutes), GitHub's delay in starting scheduled runs, and the build itself (normally 3-4 minutes, sometimes 12+)."
-    default: "5400"
+    description: "Seconds to wait for the post-merge build before failing (pushes). With app credentials, testdata.yaml dispatches the build right after the merge (normally 3-4 minutes, sometimes 12+). Without them, the build waits for gsm.datasim's hourly scheduled sweep and usually times out, which flags the missing credentials; the sweep still builds the branch head later."
+    default: "2700"
 
 outputs:
   needed:
