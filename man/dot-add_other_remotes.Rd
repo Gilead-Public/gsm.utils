@@ -4,12 +4,14 @@
 \alias{.add_other_remotes}
 \title{Record non-Gilead Remotes}
 \usage{
-.add_other_remotes(state, refs, is_local)
+.add_other_remotes(state, refs, requested_by, is_local)
 }
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
 
 \item{refs}{(\code{data.frame}) Parsed references from \code{\link[=.parse_remote_refs]{.parse_remote_refs()}}.}
+
+\item{requested_by}{(\code{string}) Label for who requested the references.}
 
 \item{is_local}{(\code{logical}) Whether the references were requested by the
 local package, by \code{pkg} itself, or by a package in \code{pkg}.}

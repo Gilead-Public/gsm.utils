@@ -9,12 +9,13 @@
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
 
-\item{deps}{(\code{character}) Needed packages.}
+\item{deps}{(\code{data.frame}) Needed packages, from \code{\link[=.dep_rows]{.dep_rows()}}.}
 }
 \value{
 \code{NULL}, invisibly; \code{state} is updated.
 }
 \description{
-New Gilead packages are queued so their own dependencies are found.
+New Gilead packages are queued so their own dependencies are found. Version
+requirements of non-Gilead packages are recorded.
 }
 \keyword{internal}

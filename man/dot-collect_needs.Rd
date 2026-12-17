@@ -17,7 +17,8 @@ package.}
 }
 \value{
 A list with \code{gilead} (needed Gilead packages), \code{other} (needed
-non-Gilead packages), and \code{needed_by} (a list, named by local package, of
+non-Gilead packages), \code{min_versions} (minimum versions of \code{other}; see
+\code{\link[=.min_versions]{.min_versions()}}), and \code{needed_by} (a list, named by local package, of
 Gilead packages that hard-depend on it).
 }
 \description{

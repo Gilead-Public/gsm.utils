@@ -4,10 +4,10 @@
 \alias{.min_versions}
 \title{Find the highest minimum version of each dependency}
 \usage{
-.min_versions(descs)
+.min_versions(deps)
 }
 \arguments{
-\item{descs}{(\code{list}) Parsed \code{DESCRIPTION}s (\code{NULL} entries are ignored).}
+\item{deps}{(\code{data.frame}) Dependency rows (see \code{\link[=.parse_dep_field]{.parse_dep_field()}}).}
 }
 \value{
 A character vector of versions, named by package.

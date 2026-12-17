@@ -24,7 +24,7 @@
     Code
       pkg("Gilead-Public/gsm.kri#4", ask = FALSE)
     Message
-      v pak installed "purrr" and "rlang".
+      v pak installed "purrr", "glue@>=1.6.0", and "rlang".
     Condition
       Error:
       ! Can't install "Gilead-Public/gsm.kri#4".

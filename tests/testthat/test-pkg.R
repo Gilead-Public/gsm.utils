@@ -116,10 +116,17 @@ test_that(".parse_description_text() extracts deps and remotes (#165)", {
     c(NA, "1.0.0", "3.0.0", "1.2.0", "1.0-ab")
   )
   expect_equal(
-    .min_versions(list(desc, NULL)),
+    .min_versions(desc$deps),
     c(gsm.core = "1.2.0", testthat = "3.0.0")
   )
-  expect_length(.min_versions(list()), 0)
+  expect_length(.min_versions(desc$deps[0, ]), 0)
+  expect_equal(
+    .with_min_versions(
+      c("gsm.core", "cran::testthat", "r-lib/testthat", "cli"),
+      .min_versions(desc$deps)
+    ),
+    c("gsm.core@>=1.2.0", "cran::testthat@>=3.0.0", "r-lib/testthat", "cli")
+  )
   expect_equal(
     desc$remotes,
     c("gsm.core=Gilead-Public/gsm.core@dev", "r-lib/cli")
@@ -265,9 +272,14 @@ test_that("pkg() installs local dev deps with Gilead-aware resolution (#165)", {
     ),
     "Gilead-Public/gsm.core@my-fix" = desc_text(
       "gsm.core",
-      imports = "rlang (>= 1.1.0)"
+      imports = "rlang (>= 1.1.0)",
+      suggests = "cli (>= 99.0.0)"
     ),
-    "Gilead-Public/gsm.core@dev" = desc_text("gsm.core"),
+    "Gilead-Public/gsm.core@dev" = desc_text(
+      "gsm.core",
+      imports = "rlang",
+      remotes = "r-lib/rlang@old"
+    ),
     "Gilead-Public/gsm.core#7" = desc_text("gsm.core"),
     "Gilead-Public/gsm.mapping@dev" = desc_text(
       "gsm.mapping",
@@ -305,7 +317,7 @@ test_that("pkg() resolves Gilead deps of requested packages (#165)", {
   local_fake_github(list(
     "Gilead-Public/gsm.kri#4" = desc_text(
       "gsm.kri",
-      imports = c("gsm.core", "purrr"),
+      imports = c("gsm.core", "purrr", "glue (>= 1.6.0)"),
       remotes = "Gilead-Public/gsm.core@dev"
     ),
     "Gilead-Public/gsm.core@dev" = desc_text("gsm.core", imports = "rlang")
@@ -319,7 +331,10 @@ test_that("pkg() resolves Gilead deps of requested packages (#165)", {
   ))
 
   calls <- pak_calls$calls
-  expect_equal(purrr::map(calls[1:2], "pkg"), list(c("purrr", "rlang"), "glue"))
+  expect_equal(
+    purrr::map(calls[1:2], "pkg"),
+    list(c("purrr", "rlang"), "glue@>=1.6.0")
+  )
   expect_equal(purrr::map(calls[1:2], "dependencies"), list(NA, TRUE))
   expect_false(calls[[1]]$upgrade)
   expect_equal(

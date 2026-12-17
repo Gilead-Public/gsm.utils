@@ -54,8 +54,10 @@
 #' ## Installation
 #'
 #' Non-Gilead dependencies are installed with a single call to
-#' [pak::pkg_install()], with the highest minimum (`>=`) version required by
-#' the local package or the Gilead packages (as `<package>@>=<version>`). Each winning Gilead reference is then installed with
+#' [pak::pkg_install()], using `Remotes` from the local package and the winning
+#' Gilead references only. Plain package references (including non-Gilead
+#' packages in `pkg`) get the highest minimum (`>=`) version required by the
+#' dependencies that are installed (as `<package>@>=<version>`). Each winning Gilead reference is then installed with
 #' `dependencies = FALSE` in dependency order (so its own pinned Gilead
 #' references don't override the winners). Packages in `pkg` with `local::`
 #' references are installed the same way, in dependency order.
@@ -495,10 +497,19 @@ NULL
 #' @returns A character vector of package names.
 #' @keywords internal
 .desc_deps <- function(desc, dep_types) {
+  unique(.dep_rows(desc, dep_types)$package)
+}
+
+#' Select dependency rows of the given types
+#'
+#' @inheritParams .pkg-params
+#' @returns The rows of `desc$deps` (see [.parse_dep_field()]) of `dep_types`.
+#' @keywords internal
+.dep_rows <- function(desc, dep_types) {
   if (is.null(desc)) {
-    return(character())
+    return(.parse_dep_field(NA, character()))
   }
-  unique(desc$deps$package[desc$deps$type %in% dep_types])
+  desc$deps[desc$deps$type %in% dep_types, , drop = FALSE]
 }
 
 #' Convert pak's `dependencies` argument to dependency types
@@ -809,7 +820,12 @@ NULL
     requested_by,
     is_local
   )
-  .add_other_remotes(state, refs[!refs$gilead, , drop = FALSE], is_local)
+  .add_other_remotes(
+    state,
+    refs[!refs$gilead, , drop = FALSE],
+    requested_by,
+    is_local
+  )
 }
 
 #' Record Gilead candidates
@@ -835,10 +851,11 @@ NULL
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.add_other_remotes <- function(state, refs, is_local) {
+.add_other_remotes <- function(state, refs, requested_by, is_local) {
   rows <- data.frame(
     package = refs$package,
     ref = refs$input,
+    requested_by = rep_len(requested_by, nrow(refs)),
     is_local = rep_len(is_local, nrow(refs)),
     stringsAsFactors = FALSE
   )
@@ -869,6 +886,7 @@ NULL
   data.frame(
     package = character(),
     ref = character(),
+    requested_by = character(),
     is_local = logical(),
     stringsAsFactors = FALSE
   )
@@ -1098,15 +1116,26 @@ NULL
     resolved,
     needs$needed_by
   )
+  sources <- c(
+    .roots_field(roots, "local", "label"),
+    resolved$ref[resolved$package %in% needs$gilead]
+  )
+  other_remotes <- tree$other_remotes[
+    tree$other_remotes$requested_by %in% sources,
+    ,
+    drop = FALSE
+  ]
   list(
-    other_roots = .roots_field(roots, "other", "install_ref"),
-    deps = .other_dep_refs(
-      setdiff(needs$other, .roots_field(roots, "other")),
-      tree$other_remotes,
-      .min_versions(c(
-        purrr::map(purrr::keep(roots, ~ .x$kind == "local"), "desc"),
-        descs[needs$gilead]
-      ))
+    other_roots = .with_min_versions(
+      .roots_field(roots, "other", "install_ref"),
+      needs$min_versions
+    ),
+    deps = .with_min_versions(
+      .other_dep_refs(
+        setdiff(needs$other, .roots_field(roots, "other")),
+        other_remotes
+      ),
+      needs$min_versions
     ),
     gilead = installs$package[installs$kind == "gilead"],
     installs = installs
@@ -1117,7 +1146,8 @@ NULL
 #'
 #' @inheritParams .pkg-params
 #' @returns A list with `gilead` (needed Gilead packages), `other` (needed
-#'   non-Gilead packages), and `needed_by` (a list, named by local package, of
+#'   non-Gilead packages), `min_versions` (minimum versions of `other`; see
+#'   [.min_versions()]), and `needed_by` (a list, named by local package, of
 #'   Gilead packages that hard-depend on it).
 #' @keywords internal
 .collect_needs <- function(roots, descs, dep_types) {
@@ -1126,6 +1156,7 @@ NULL
   state$local_pkgs <- .roots_field(roots, "local")
   state$gilead <- character()
   state$other <- character()
+  state$versions <- .parse_dep_field(NA, character())
   state$queue <- character()
   state$needed_by <- list()
 
@@ -1137,7 +1168,12 @@ NULL
     state$queue <- state$queue[-1]
     .need_gilead(state, package, .hard_dep_types)
   }
-  list(gilead = state$gilead, other = state$other, needed_by = state$needed_by)
+  list(
+    gilead = state$gilead,
+    other = state$other,
+    min_versions = .min_versions(state$versions),
+    needed_by = state$needed_by
+  )
 }
 
 #' Record the packages needed by a root
@@ -1147,7 +1183,7 @@ NULL
 #' @keywords internal
 .need_root <- function(state, root, dep_types) {
   if (root$kind == "local") {
-    .need_packages(state, .desc_deps(root$desc, dep_types))
+    .need_packages(state, .dep_rows(root$desc, dep_types))
   } else if (root$kind == "gilead") {
     state$gilead <- union(state$gilead, root$package)
     .need_gilead(state, root$package, dep_types)
@@ -1165,7 +1201,7 @@ NULL
 #' @keywords internal
 .need_gilead <- function(state, package, dep_types) {
   desc <- state$descs[[package]]
-  .need_packages(state, .desc_deps(desc, dep_types))
+  .need_packages(state, .dep_rows(desc, dep_types))
   hard_deps <- .desc_deps(desc, .hard_dep_types)
   for (local_pkg in intersect(hard_deps, state$local_pkgs)) {
     state$needed_by[[local_pkg]] <- union(
@@ -1178,19 +1214,25 @@ NULL
 
 #' Record needed packages
 #'
-#' New Gilead packages are queued so their own dependencies are found.
+#' New Gilead packages are queued so their own dependencies are found. Version
+#' requirements of non-Gilead packages are recorded.
 #'
 #' @inheritParams .pkg-params
-#' @param deps (`character`) Needed packages.
+#' @param deps (`data.frame`) Needed packages, from [.dep_rows()].
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
 .need_packages <- function(state, deps) {
-  deps <- setdiff(deps, c(.base_packages, state$local_pkgs))
-  gilead_pkgs <- names(state$descs)
-  new_gilead <- setdiff(intersect(deps, gilead_pkgs), state$gilead)
+  deps <- deps[
+    !deps$package %in% c(.base_packages, state$local_pkgs),
+    ,
+    drop = FALSE
+  ]
+  is_gilead <- deps$package %in% names(state$descs)
+  new_gilead <- setdiff(deps$package[is_gilead], state$gilead)
   state$gilead <- c(state$gilead, new_gilead)
   state$queue <- c(state$queue, new_gilead)
-  state$other <- union(state$other, setdiff(deps, gilead_pkgs))
+  state$other <- union(state$other, deps$package[!is_gilead])
+  state$versions <- rbind(state$versions, deps[!is_gilead, , drop = FALSE])
   invisible()
 }
 
@@ -1273,14 +1315,12 @@ NULL
 #'
 #' @param packages (`character`) Needed non-Gilead packages.
 #' @param other_remotes (`data.frame`) Non-Gilead `Remotes` from
-#'   [.collect_gilead_tree()].
-#' @param min_versions (`character`) Minimum versions, named by package, from
-#'   [.min_versions()].
+#'   [.collect_gilead_tree()], from the local packages and needed winning
+#'   references only.
 #' @returns A character vector of references, preferring `Remotes` requested by
-#'   the local package (or `pkg`), then the first found. Packages without
-#'   `Remotes` get a `@>=` requirement if they have a minimum version.
+#'   the local package (or `pkg`), then the first found.
 #' @keywords internal
-.other_dep_refs <- function(packages, other_remotes, min_versions) {
+.other_dep_refs <- function(packages, other_remotes) {
   other_remotes <- other_remotes[
     order(!other_remotes$is_local, seq_len(nrow(other_remotes))),
     ,
@@ -1288,26 +1328,16 @@ NULL
   ]
   purrr::map_chr(packages, function(package) {
     refs <- other_remotes$ref[other_remotes$package == package]
-    if (length(refs)) {
-      refs[[1]]
-    } else if (package %in% names(min_versions)) {
-      paste0(package, "@>=", min_versions[[package]])
-    } else {
-      package
-    }
+    if (length(refs)) refs[[1]] else package
   })
 }
 
 #' Find the highest minimum version of each dependency
 #'
-#' @param descs (`list`) Parsed `DESCRIPTION`s (`NULL` entries are ignored).
+#' @param deps (`data.frame`) Dependency rows (see [.parse_dep_field()]).
 #' @returns A character vector of versions, named by package.
 #' @keywords internal
-.min_versions <- function(descs) {
-  deps <- .bind_or_empty(
-    purrr::map(purrr::compact(descs), "deps"),
-    data.frame(package = character(), version = character())
-  )
+.min_versions <- function(deps) {
   valid <- !is.na(package_version(deps$version, strict = FALSE))
   deps <- deps[!is.na(deps$version) & valid, , drop = FALSE]
   versions <- purrr::map_chr(
@@ -1315,6 +1345,24 @@ NULL
     function(v) v[[which.max(package_version(v))]]
   )
   versions[unique(deps$package)]
+}
+
+#' Add minimum versions to package references
+#'
+#' Only plain package references (optionally with a `cran::`, `bioc::`, or
+#' `standard::` prefix) are changed, to `<ref>@>=<version>`.
+#'
+#' @param refs (`character`) Package references.
+#' @param min_versions (`character`) Minimum versions, named by package, from
+#'   [.min_versions()].
+#' @returns `refs`, with version requirements added.
+#' @keywords internal
+.with_min_versions <- function(refs, min_versions) {
+  package <- .parse_remote_refs(refs)$package
+  plain <- grepl("^((cran|bioc|standard)::)?[A-Za-z][A-Za-z0-9.]*$", refs) &
+    package %in% names(min_versions)
+  refs[plain] <- paste0(refs[plain], "@>=", min_versions[package[plain]])
+  refs
 }
 
 #' Order packages so dependencies are installed first
