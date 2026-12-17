@@ -30,7 +30,9 @@ Imports:
     stringr
 Suggests:
     covr,
+    gh,
     knitr,
+    pak,
     pkgdown,
     quarto,
     rmarkdown,

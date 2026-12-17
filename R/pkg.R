@@ -1,0 +1,1446 @@
+#' Install packages with Gilead-aware dependency resolution
+#'
+#' A drop-in replacement for [pak::pak()] that resolves conflicting versions of
+#' Gilead packages (packages referenced as `Gilead-Public/*` or
+#' `Gilead-BioStats/*` GitHub remotes). The gsm packages are tightly
+#' interconnected, and their `Remotes` often request different versions of the
+#' same package, which causes [pak::pak()] to fail. `pkg()` collects every such
+#' request, picks a single "winner" per package, and installs the winners.
+#'
+#' @details
+#'
+#' ## Collecting references
+#'
+#' Starting from the local package (when `pkg` is `NULL`) or the requested
+#' packages, `pkg()` reads the `Remotes` field of each `DESCRIPTION` and
+#' recursively fetches the `DESCRIPTION` of every referenced Gilead package from
+#' GitHub. As in [pak::pkg_install()], a `Remotes` entry is only considered when
+#' the package that lists it depends on the referenced package according to
+#' `dependencies`.
+#'
+#' The local package (or any `local::` package in `pkg`) is never installed from
+#' a remote reference, even if another package's `Remotes` requests it.
+#'
+#' GitHub is accessed with the gh package, so set the `GITHUB_PAT` environment
+#' variable (or configure gitcreds) to access private repositories and to avoid
+#' rate limits. `pkg()` requires the gh and pak packages, which are suggested
+#' (not imported) by gsm.utils.
+#'
+#' ## Choosing a winner
+#'
+#' For each Gilead package, references are ranked (highest first):
+#'
+#' 1. A pull request (`#123`) or specific `@` reference (other than `@dev`,
+#'    `@main`, or `@*release`) requested by the local package's `DESCRIPTION`
+#'    (or by `pkg` itself, or the `DESCRIPTION` of a package in `pkg`). This
+#'    always wins.
+#' 2. A pull request (`#123`) reference.
+#' 3. A specific `@` reference other than `@dev`, `@main`, or `@*release`.
+#' 4. `@dev`.
+#' 5. `@main` or `@*release`. These are treated as equivalent; when they differ,
+#'    the reference with the most recent commit wins.
+#'
+#' A reference without `@` or `#` (such as `Gilead-Public/gsm.core`) points at
+#' the repository's default branch, which is looked up on GitHub. It is treated
+#' as `@dev` when the default branch is `dev` (so `Gilead-Public/gsm.core` and
+#' `Gilead-Public/gsm.core@dev` don't conflict), and as `@main` otherwise. If
+#' the default branch can't be found, the reference ranks with `@dev`.
+#'
+#' When different references tie in tiers 1 through 4, the highest-numbered pull
+#' request wins if all are pull requests, and otherwise the first reference
+#' found wins. A warning describes the conflict. References whose `DESCRIPTION`
+#' can't be fetched only win if no alternative is available.
+#'
+#' ## Installation
+#'
+#' Non-Gilead dependencies are installed with a single call to
+#' [pak::pkg_install()]. Each winning Gilead reference is then installed with
+#' `dependencies = FALSE` in dependency order (so its own pinned Gilead
+#' references don't override the winners). Packages in `pkg` with `local::`
+#' references are installed the same way, in dependency order.
+#'
+#' When `pkg` is `NULL` and a Gilead dependency hard-depends on the local
+#' package (a circular dependency, such as a package that `Suggests` a Gilead
+#' package that `Imports` it), the local package is not installed unless it must
+#' be: if no version of it is installed, the local copy at `root` is installed
+#' with `dependencies = FALSE` before the packages that need it.
+#'
+#' A message at the end summarizes which reference was installed for each Gilead
+#' package (or whether it was already up to date), and which other references
+#' were requested when there was a conflict. If installing a Gilead or `local::`
+#' package fails, `pkg()` stops and reports which of those packages were
+#' already installed.
+#'
+#' @param pkg (`character`) Package references to install, using the same syntax
+#'   as [pak::pkg_install()]. If `NULL` (default), installs the development
+#'   dependencies of the local package at `root`, like
+#'   [pak::local_install_dev_deps()].
+#' @param lib (`string`) Library to install packages into. Defaults to the first
+#'   entry of [.libPaths()].
+#' @param upgrade (`boolean`) Whether to upgrade non-Gilead packages to their
+#'   latest available versions. Defaults to `TRUE` when `pkg` is `NULL` and
+#'   `FALSE` otherwise, matching [pak::pak()]. Winning Gilead references are
+#'   always installed at their current commit.
+#' @param ask (`boolean`) Whether to ask for confirmation before installing.
+#' @param dependencies Dependency types to install for the local package or the
+#'   packages in `pkg`. Accepts the same values as [pak::pkg_install()]: `NA`
+#'   (hard dependencies), `TRUE` (hard dependencies plus `Suggests`), `FALSE`,
+#'   or a character vector of dependency types. Defaults to `TRUE` when `pkg` is
+#'   `NULL` and `NA` otherwise. Indirect dependencies are always hard
+#'   dependencies.
+#' @param root (`string`) Path to the local package. Only used when `pkg` is
+#'   `NULL`. Default is `"."`.
+#'
+#' @return Invisibly returns a data frame with one row per Gilead package, with
+#'   columns `package`, `ref` (the installed reference), `requested_by`,
+#'   `conflict`, `alternatives` (other requested references), and `status`
+#'   (pak's library status: `"new"`, `"update"`, or `"current"` if the package
+#'   was already up to date). Has zero rows if the user cancels.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' # In a gsm package checkout: install dev deps with Gilead-aware resolution
+#' pkg()
+#'
+#' # Install a specific package (and resolve its Gilead deps)
+#' pkg("Gilead-Public/gsm.core@dev")
+#' }
+pkg <- function(
+  pkg = NULL,
+  lib = NULL,
+  upgrade = NULL,
+  ask = rlang::is_interactive(),
+  dependencies = NULL,
+  root = "."
+) {
+  rlang::check_installed(c("gh", "pak"), reason = "to use `pkg()`.")
+  local_mode <- is.null(pkg)
+  lib <- lib %||% .libPaths()[[1L]]
+  upgrade <- upgrade %||% local_mode
+  dependencies <- dependencies %||% if (local_mode) TRUE else NA
+  dep_types <- .resolve_dep_types(dependencies)
+  roots <- if (local_mode) list(.local_root(root)) else .build_pkg_roots(pkg)
+
+  installed <- .install_pkg_dependencies(
+    roots,
+    lib,
+    upgrade,
+    ask,
+    dependencies,
+    dep_types
+  )
+  .inform_gilead_resolution(installed)
+  invisible(installed)
+}
+
+#' Shared parameters for `pkg()` helpers
+#'
+#' @param roots (`list`) Roots from [.local_root()] or [.build_pkg_roots()].
+#' @param dep_types (`character`) Dependency types to follow for the roots, from
+#'   [.resolve_dep_types()].
+#' @param tree (`list`) Collected references from [.collect_gilead_tree()].
+#' @param resolved (`data.frame`) Winning references from
+#'   [.resolve_gilead_winners()].
+#' @param refs (`data.frame`) Parsed references from [.parse_remote_refs()].
+#' @param ref (`data.frame`) A single row from [.parse_remote_refs()].
+#' @param owner (`string`) GitHub repository owner.
+#' @param repo (`string`) GitHub repository name.
+#' @param desc (`list`) A parsed `DESCRIPTION` from [.parse_description()], or
+#'   `NULL`.
+#' @param descs (`list`) Parsed `DESCRIPTION`s of winning references, named by
+#'   package.
+#' @param state (`environment`) Mutable state shared by a group of helpers.
+#' @param requested_by (`string`) Label for who requested the references.
+#' @param is_local (`logical`) Whether the references were requested by the
+#'   local package, by `pkg` itself, or by a package in `pkg`.
+#' @param failed (`character`) References whose `DESCRIPTION` couldn't be
+#'   fetched.
+#' @param plan (`list`) An installation plan from [.plan_installs()].
+#' @param installed (`data.frame`) Installed Gilead packages, as returned by
+#'   [pkg()].
+#'
+#' @name .pkg-params
+#' @keywords internal
+NULL
+
+#' Resolve and install dependencies for `pkg()`
+#'
+#' @inheritParams .pkg-params
+#' @inheritParams pkg
+#' @returns A data frame of Gilead packages (see [pkg()]), with zero rows if
+#'   the user cancels.
+#' @keywords internal
+.install_pkg_dependencies <- function(
+  roots,
+  lib,
+  upgrade,
+  ask,
+  dependencies,
+  dep_types
+) {
+  tree <- .collect_gilead_tree(roots, dep_types)
+  resolved <- .resolve_gilead_winners(tree$candidates, tree$failed)
+  plan <- .plan_installs(roots, tree, resolved, dep_types, lib)
+  status <- .run_install_plan(plan, lib, upgrade, ask, dependencies)
+  packages <- if (is.null(status)) character() else plan$gilead
+  cols <- c("package", "ref", "requested_by", "conflict", "alternatives")
+  installed <- resolved[match(packages, resolved$package), cols, drop = FALSE]
+  installed$status <- as.character(status[packages])
+  rownames(installed) <- NULL
+  installed
+}
+
+# Reference parsing ------------------------------------------------------------
+
+#' GitHub organizations that host Gilead packages
+#'
+#' @keywords internal
+.gilead_orgs <- c("gilead-public", "gilead-biostats")
+
+#' Hard dependency types
+#'
+#' @keywords internal
+.hard_dep_types <- c("Depends", "Imports", "LinkingTo")
+
+#' Packages that ship with R
+#'
+#' @keywords internal
+.base_packages <- c(
+  "R",
+  "base",
+  "compiler",
+  "datasets",
+  "graphics",
+  "grDevices",
+  "grid",
+  "methods",
+  "parallel",
+  "splines",
+  "stats",
+  "stats4",
+  "tcltk",
+  "tools",
+  "utils"
+)
+
+#' Parse package references
+#'
+#' @param x (`character`) Package references in pak syntax.
+#' @returns A data frame with one row per reference.
+#' @keywords internal
+.parse_remote_refs <- function(x) {
+  x <- trimws(as.character(x))
+  parts <- .match_github_refs(x)
+  package <- .ref_package(x, parts)
+  ref <- .ref_string(x, parts)
+  data.frame(
+    input = x,
+    package = package,
+    owner = parts$owner,
+    repo = parts$repo,
+    subdir = parts$subdir,
+    type = .ref_type(parts),
+    value = parts$value,
+    ref = ref,
+    install_ref = ifelse(
+      parts$github & package != parts$repo,
+      paste0(package, "=", ref),
+      ref
+    ),
+    github = parts$github,
+    gilead = parts$github & tolower(parts$owner) %in% .gilead_orgs,
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Split GitHub references into their parts
+#'
+#' @inheritParams .parse_remote_refs
+#' @returns A data frame with columns `name`, `owner`, `repo`, `subdir`, `sep`,
+#'   `value` (empty strings for non-GitHub references), and `github`.
+#' @keywords internal
+.match_github_refs <- function(x) {
+  pattern <- paste0(
+    "^(?:([A-Za-z][A-Za-z0-9.]*)=)?(?:github::)?",
+    "([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(/[^@#]+)?(?:([@#])(.+))?$"
+  )
+  matches <- regmatches(x, regexec(pattern, x, perl = TRUE))
+  fields <- c("name", "owner", "repo", "subdir", "sep", "value")
+  parts <- purrr::map(matches, function(m) {
+    if (length(m)) m[-1] else rep("", length(fields))
+  })
+  parts <- as.data.frame(
+    matrix(
+      as.character(unlist(parts)),
+      ncol = length(fields),
+      byrow = TRUE,
+      dimnames = list(NULL, fields)
+    ),
+    stringsAsFactors = FALSE
+  )
+  parts$subdir <- sub("^/", "", sub("/$", "", parts$subdir))
+  parts$github <- lengths(matches) > 0
+  parts
+}
+
+#' Find the package name of each reference
+#'
+#' @inheritParams .parse_remote_refs
+#' @param parts (`data.frame`) Reference parts from [.match_github_refs()].
+#' @returns A character vector of package names (`NA` when unknown).
+#' @keywords internal
+.ref_package <- function(x, parts) {
+  non_github <- ifelse(
+    grepl("^[A-Za-z][A-Za-z0-9.]*=", x),
+    sub("=.*$", "", x),
+    ifelse(grepl("^[A-Za-z][A-Za-z0-9.]*$", x), x, NA_character_)
+  )
+  ifelse(
+    parts$github,
+    ifelse(nzchar(parts$name), parts$name, parts$repo),
+    non_github
+  )
+}
+
+#' Build canonical reference strings
+#'
+#' @inheritParams .ref_package
+#' @returns A character vector of references without package names or a
+#'   `github::` prefix.
+#' @keywords internal
+.ref_string <- function(x, parts) {
+  ifelse(
+    parts$github,
+    paste0(
+      parts$owner,
+      "/",
+      parts$repo,
+      ifelse(nzchar(parts$subdir), "/", ""),
+      parts$subdir,
+      parts$sep,
+      parts$value
+    ),
+    x
+  )
+}
+
+#' Classify references
+#'
+#' @inheritParams .ref_package
+#' @returns A character vector of types: `"pr"`, `"dev"`, `"main"`,
+#'   `"release"`, `"ref"`, `"default"` (no reference), or `NA` (not GitHub).
+#' @keywords internal
+.ref_type <- function(parts) {
+  dplyr::case_when(
+    !parts$github ~ NA_character_,
+    parts$sep == "#" ~ "pr",
+    parts$sep == "@" & parts$value == "dev" ~ "dev",
+    parts$sep == "@" & parts$value == "main" ~ "main",
+    parts$sep == "@" & parts$value == "*release" ~ "release",
+    parts$sep == "@" ~ "ref",
+    .default = "default"
+  )
+}
+
+#' Rank Gilead references
+#'
+#' @param type (`character`) Reference types from [.parse_remote_refs()].
+#' @inheritParams .pkg-params
+#' @returns An integer vector of tiers; lower is better.
+#' @keywords internal
+.gilead_ref_tier <- function(type, is_local) {
+  dplyr::case_when(
+    is_local & type %in% c("pr", "ref") ~ 1L,
+    type == "pr" ~ 2L,
+    type == "ref" ~ 3L,
+    type %in% c("dev", "default") ~ 4L,
+    .default = 5L
+  )
+}
+
+#' Replace missing references with the default branch
+#'
+#' References without `@` or `#` are rewritten to use the repository's default
+#' branch, typed as `"dev"` when that branch is `dev` and `"main"` otherwise.
+#' References whose default branch can't be found are left unchanged (and rank
+#' with `"dev"`; see [.gilead_ref_tier()]).
+#'
+#' @inheritParams .pkg-params
+#' @returns `refs`, with default references normalized.
+#' @keywords internal
+.normalize_default_refs <- function(refs) {
+  for (i in which(refs$type == "default")) {
+    branch <- .default_branch(refs$owner[[i]], refs$repo[[i]])
+    if (!is.na(branch)) {
+      refs[i, ] <- .branch_ref(refs[i, , drop = FALSE], branch)
+    }
+  }
+  refs
+}
+
+#' Point a reference at a branch
+#'
+#' @inheritParams .pkg-params
+#' @param branch (`string`) The repository's default branch.
+#' @returns A one-row data frame like `ref`.
+#' @keywords internal
+.branch_ref <- function(ref, branch) {
+  out <- .parse_remote_refs(paste0(ref$install_ref, "@", branch))
+  out$type <- if (branch == "dev") "dev" else "main"
+  out
+}
+
+# DESCRIPTION handling ---------------------------------------------------------
+
+#' Parse DESCRIPTION contents
+#'
+#' @param dcf (`matrix`) A matrix as returned by [read.dcf()].
+#' @returns A list with `package`, `deps` (a data frame with `package` and
+#'   `type` columns), and `remotes` (a character vector).
+#' @keywords internal
+.parse_description <- function(dcf) {
+  dep_types <- c(.hard_dep_types, "Suggests", "Enhances")
+  deps <- purrr::map(dep_types, function(type) {
+    packages <- .split_dep_field(.dcf_field(dcf, type))
+    data.frame(
+      package = packages,
+      type = rep(type, length(packages)),
+      stringsAsFactors = FALSE
+    )
+  })
+  list(
+    package = unname(.dcf_field(dcf, "Package")),
+    deps = do.call(rbind, deps),
+    remotes = .split_dep_field(.dcf_field(dcf, "Remotes"), FALSE)
+  )
+}
+
+#' Read a DESCRIPTION field
+#'
+#' @inheritParams .parse_description
+#' @param name (`string`) Field name.
+#' @returns The field value, or `NA` if it's missing.
+#' @keywords internal
+.dcf_field <- function(dcf, name) {
+  if (name %in% colnames(dcf)) dcf[1, name] else NA_character_
+}
+
+#' Parse DESCRIPTION text
+#'
+#' @param txt (`string`) Contents of a `DESCRIPTION` file.
+#' @returns A parsed `DESCRIPTION` (see [.parse_description()]).
+#' @keywords internal
+.parse_description_text <- function(txt) {
+  con <- textConnection(txt)
+  on.exit(close(con))
+  .parse_description(read.dcf(con))
+}
+
+#' Split a comma-separated DESCRIPTION field
+#'
+#' @param x (`string`) Field value, or `NA`.
+#' @param strip_versions (`boolean`) Whether to drop version requirements and
+#'   `R`.
+#' @returns A character vector of unique entries.
+#' @keywords internal
+.split_dep_field <- function(x, strip_versions = TRUE) {
+  if (length(x) == 0 || is.na(x)) {
+    return(character())
+  }
+  parts <- trimws(strsplit(x, ",", fixed = TRUE)[[1]])
+  if (strip_versions) {
+    parts <- trimws(sub("\\(.*$", "", parts))
+    parts <- setdiff(parts, "R")
+  }
+  unique(parts[nzchar(parts)])
+}
+
+#' List dependencies of the given types
+#'
+#' @inheritParams .pkg-params
+#' @returns A character vector of package names.
+#' @keywords internal
+.desc_deps <- function(desc, dep_types) {
+  if (is.null(desc)) {
+    return(character())
+  }
+  unique(desc$deps$package[desc$deps$type %in% dep_types])
+}
+
+#' Convert pak's `dependencies` argument to dependency types
+#'
+#' @inheritParams pkg
+#' @returns A character vector of dependency types.
+#' @keywords internal
+.resolve_dep_types <- function(dependencies) {
+  if (isTRUE(dependencies)) {
+    return(c(.hard_dep_types, "Suggests"))
+  }
+  if (isFALSE(dependencies)) {
+    return(character())
+  }
+  if (length(dependencies) == 1 && is.na(dependencies)) {
+    return(.hard_dep_types)
+  }
+  dependencies <- as.character(dependencies)
+  unique(c(
+    dependencies[!dependencies %in% c("hard", "soft", "all")],
+    if (any(dependencies %in% c("hard", "soft", "all"))) .hard_dep_types,
+    if (any(dependencies %in% c("soft", "all"))) c("Suggests", "Enhances")
+  ))
+}
+
+#' Read a local DESCRIPTION
+#'
+#' @param path (`string`) Path to a package.
+#' @returns A parsed `DESCRIPTION` (see [.parse_description()]).
+#' @keywords internal
+.read_local_description <- function(path) {
+  desc_path <- fs::path(path, "DESCRIPTION")
+  if (!fs::file_exists(desc_path)) {
+    cli::cli_abort("Can't find a {.file DESCRIPTION} file in {.path {path}}.")
+  }
+  .parse_description(read.dcf(desc_path))
+}
+
+# Roots ------------------------------------------------------------------------
+
+#' Build a root for a local package
+#'
+#' @inheritParams .read_local_description
+#' @param install_ref (`string`) The `local::` reference requested in `pkg`, or
+#'   `NULL` for the local package at `root`.
+#' @returns A list describing the root, with `kind = "local"`.
+#' @keywords internal
+.local_root <- function(path, install_ref = NULL) {
+  desc <- .read_local_description(path)
+  list(
+    kind = "local",
+    package = desc$package,
+    path = path,
+    desc = desc,
+    install_ref = install_ref,
+    label = paste0(desc$package, " (local)")
+  )
+}
+
+#' Build roots for requested packages
+#'
+#' @inheritParams pkg
+#' @returns A list of roots with `kind` `"local"`, `"gilead"`, or `"other"`.
+#' @keywords internal
+.build_pkg_roots <- function(pkg) {
+  purrr::map(pkg, function(ref) {
+    if (startsWith(ref, "local::")) {
+      return(.local_root(sub("^local::", "", ref), install_ref = ref))
+    }
+    parsed <- .parse_remote_refs(ref)
+    if (parsed$gilead) {
+      return(list(
+        kind = "gilead",
+        package = parsed$package,
+        ref = .normalize_default_refs(parsed),
+        label = "pkg() request"
+      ))
+    }
+    list(kind = "other", package = parsed$package, install_ref = ref)
+  })
+}
+
+#' Extract a field from roots of one kind
+#'
+#' @inheritParams .pkg-params
+#' @param kind (`string`) Root kind.
+#' @param field (`string`) Field to extract.
+#' @returns A character vector.
+#' @keywords internal
+.roots_field <- function(roots, kind, field = "package") {
+  roots <- purrr::keep(roots, function(root) root$kind == kind)
+  as.character(unlist(purrr::map(roots, field)))
+}
+
+# GitHub access ----------------------------------------------------------------
+
+#' Call the GitHub API
+#'
+#' @param endpoint (`string`) GitHub API endpoint.
+#' @param ... Passed to [gh::gh()].
+#' @returns The parsed response.
+#' @keywords internal
+.gh_get <- function(endpoint, ...) {
+  gh::gh(endpoint, ...)
+}
+
+#' Find the latest release tag of a repository
+#'
+#' @inheritParams .pkg-params
+#' @returns The tag name.
+#' @keywords internal
+.latest_release_tag <- function(owner, repo) {
+  .gh_get(paste0("/repos/", owner, "/", repo, "/releases/latest"))$tag_name
+}
+
+#' Find the default branch of a repository
+#'
+#' @inheritParams .pkg-params
+#' @returns The branch name, or `NA` if it can't be determined.
+#' @keywords internal
+.default_branch <- function(owner, repo) {
+  tryCatch(
+    .gh_get(paste0("/repos/", owner, "/", repo))$default_branch %||%
+      NA_character_,
+    error = function(e) NA_character_
+  )
+}
+
+#' Fetch the DESCRIPTION of a GitHub reference
+#'
+#' @inheritParams .pkg-params
+#' @returns A parsed `DESCRIPTION` (see [.parse_description()]).
+#' @keywords internal
+.fetch_gilead_description <- function(ref) {
+  path <- if (nzchar(ref$subdir)) {
+    paste0(ref$subdir, "/DESCRIPTION")
+  } else {
+    "DESCRIPTION"
+  }
+  git_ref <- switch(
+    ref$type,
+    pr = paste0("refs/pull/", ref$value, "/head"),
+    release = .latest_release_tag(ref$owner, ref$repo),
+    default = NULL,
+    ref$value
+  )
+  endpoint <- paste0("/repos/", ref$owner, "/", ref$repo, "/contents/", path)
+  res <- if (is.null(git_ref)) {
+    .gh_get(endpoint)
+  } else {
+    .gh_get(endpoint, ref = git_ref)
+  }
+  txt <- rawToChar(jsonlite::base64_dec(gsub("\\s", "", res$content)))
+  .parse_description_text(txt)
+}
+
+#' Find the commit date of a reference
+#'
+#' @inheritParams .pkg-params
+#' @returns A `POSIXct` date, or `NA` if it can't be determined.
+#' @keywords internal
+.ref_commit_date <- function(ref) {
+  tryCatch(
+    {
+      commitish <- switch(
+        ref$type,
+        release = .latest_release_tag(ref$owner, ref$repo),
+        default = "HEAD",
+        ref$value
+      )
+      res <- .gh_get(
+        paste0("/repos/", ref$owner, "/", ref$repo, "/commits/", commitish)
+      )
+      as.POSIXct(
+        res$commit$committer$date,
+        format = "%Y-%m-%dT%H:%M:%SZ",
+        tz = "UTC"
+      )
+    },
+    error = function(e) as.POSIXct(NA)
+  )
+}
+
+# Collection -------------------------------------------------------------------
+
+#' Collect all Gilead references in a dependency tree
+#'
+#' @inheritParams .pkg-params
+#' @returns A list with `candidates` (a data frame of Gilead references and who
+#'   requested them), `descs` (parsed `DESCRIPTION`s keyed by reference),
+#'   `failed` (references whose `DESCRIPTION` couldn't be fetched), and
+#'   `other_remotes` (non-Gilead `Remotes` entries).
+#' @keywords internal
+.collect_gilead_tree <- function(roots, dep_types) {
+  state <- new.env(parent = emptyenv())
+  state$local_pkgs <- .roots_field(roots, "local")
+  state$candidates <- .empty_candidates()
+  state$other_remotes <- .empty_other_remotes()
+  state$descs <- list()
+  state$failed <- character()
+
+  for (root in roots) {
+    .collect_root(state, root, dep_types)
+  }
+  .collect_pending(state)
+
+  rownames(state$candidates) <- NULL
+  rownames(state$other_remotes) <- NULL
+  list(
+    candidates = state$candidates,
+    descs = state$descs,
+    failed = unique(state$failed),
+    other_remotes = state$other_remotes
+  )
+}
+
+#' Collect the references requested by a root
+#'
+#' @inheritParams .pkg-params
+#' @param root (`list`) A single root.
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.collect_root <- function(state, root, dep_types) {
+  if (root$kind == "local") {
+    .add_remotes(state, root$desc, root$label, dep_types, TRUE)
+  } else if (root$kind == "gilead") {
+    .add_candidates(state, root$ref, root$label, TRUE)
+    desc <- .fetch_into_tree(state, root$ref)
+    .add_remotes(state, desc, root$ref$ref, dep_types, TRUE)
+  }
+  invisible()
+}
+
+#' Collect references from candidates until none are left to fetch
+#'
+#' @inheritParams .pkg-params
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.collect_pending <- function(state) {
+  repeat {
+    pending <- setdiff(
+      unique(state$candidates$ref),
+      c(names(state$descs), state$failed)
+    )
+    if (!length(pending)) {
+      return(invisible())
+    }
+    for (key in pending) {
+      ref <- state$candidates[match(key, state$candidates$ref), , drop = FALSE]
+      desc <- .fetch_into_tree(state, ref)
+      .add_remotes(state, desc, key, .hard_dep_types, FALSE)
+    }
+  }
+}
+
+#' Fetch a DESCRIPTION and record the result
+#'
+#' @inheritParams .pkg-params
+#' @returns A parsed `DESCRIPTION`, or `NULL` (with a warning) if it can't be
+#'   fetched.
+#' @keywords internal
+.fetch_into_tree <- function(state, ref) {
+  tryCatch(
+    state$descs[[ref$ref]] <- .fetch_gilead_description(ref),
+    error = function(e) {
+      cli::cli_warn(
+        c(
+          "Can't fetch the {.file DESCRIPTION} for {.val {ref$ref}}.",
+          "x" = conditionMessage(e)
+        ),
+        class = "gsm.utils-warning-pkg_fetch"
+      )
+      state$failed <- c(state$failed, ref$ref)
+      NULL
+    }
+  )
+}
+
+#' Record the Remotes of a DESCRIPTION
+#'
+#' Only `Remotes` for dependencies of `dep_types` count. Gilead references to
+#' local packages are ignored.
+#'
+#' @inheritParams .pkg-params
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.add_remotes <- function(state, desc, requested_by, dep_types, is_local) {
+  refs <- .parse_remote_refs(desc$remotes %||% character())
+  refs <- refs[
+    !is.na(refs$package) & refs$package %in% .desc_deps(desc, dep_types),
+    ,
+    drop = FALSE
+  ]
+  gilead <- refs$gilead & !refs$package %in% state$local_pkgs
+  .add_candidates(
+    state,
+    .normalize_default_refs(refs[gilead, , drop = FALSE]),
+    requested_by,
+    is_local
+  )
+  .add_other_remotes(state, refs[!refs$gilead, , drop = FALSE], is_local)
+}
+
+#' Record Gilead candidates
+#'
+#' @inheritParams .pkg-params
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.add_candidates <- function(state, refs, requested_by, is_local) {
+  n <- nrow(refs)
+  rows <- cbind(
+    refs,
+    requested_by = rep_len(requested_by, n),
+    is_local = rep_len(is_local, n),
+    order = nrow(state$candidates) + seq_len(n),
+    stringsAsFactors = FALSE
+  )
+  state$candidates <- rbind(state$candidates, rows)
+  invisible()
+}
+
+#' Record non-Gilead Remotes
+#'
+#' @inheritParams .pkg-params
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.add_other_remotes <- function(state, refs, is_local) {
+  rows <- data.frame(
+    package = refs$package,
+    ref = refs$input,
+    is_local = rep_len(is_local, nrow(refs)),
+    stringsAsFactors = FALSE
+  )
+  state$other_remotes <- rbind(state$other_remotes, rows)
+  invisible()
+}
+
+#' Empty candidates table
+#'
+#' @returns A zero-row data frame with the columns of `candidates` from
+#'   [.collect_gilead_tree()].
+#' @keywords internal
+.empty_candidates <- function() {
+  cbind(
+    .parse_remote_refs(character()),
+    requested_by = character(),
+    is_local = logical(),
+    order = integer()
+  )
+}
+
+#' Empty non-Gilead Remotes table
+#'
+#' @returns A zero-row data frame with the columns of `other_remotes` from
+#'   [.collect_gilead_tree()].
+#' @keywords internal
+.empty_other_remotes <- function() {
+  data.frame(
+    package = character(),
+    ref = character(),
+    is_local = logical(),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Bind data frames, with a fallback for no rows
+#'
+#' @param rows (`list`) Data frames to bind.
+#' @param empty (`data.frame`) Result when `rows` is empty.
+#' @returns A data frame.
+#' @keywords internal
+.bind_or_empty <- function(rows, empty) {
+  if (!length(rows)) {
+    return(empty)
+  }
+  out <- do.call(rbind, rows)
+  rownames(out) <- NULL
+  out
+}
+
+# Resolution -------------------------------------------------------------------
+
+#' Choose a winning reference for each Gilead package
+#'
+#' @param candidates (`data.frame`) Candidates from [.collect_gilead_tree()].
+#' @inheritParams .pkg-params
+#' @returns A data frame with one row per package.
+#' @keywords internal
+.resolve_gilead_winners <- function(candidates, failed = character()) {
+  winners <- purrr::map(unique(candidates$package), function(package) {
+    .choose_gilead_winner(
+      candidates[candidates$package == package, , drop = FALSE],
+      failed
+    )
+  })
+  .bind_or_empty(
+    winners,
+    data.frame(
+      package = character(),
+      ref = character(),
+      install_ref = character(),
+      requested_by = character(),
+      conflict = logical(),
+      alternatives = character(),
+      stringsAsFactors = FALSE
+    )
+  )
+}
+
+#' Choose a winning reference for one Gilead package
+#'
+#' @param cands (`data.frame`) Candidates for a single package.
+#' @inheritParams .pkg-params
+#' @returns A one-row data frame (see [.resolve_gilead_winners()]).
+#' @keywords internal
+.choose_gilead_winner <- function(cands, failed = character()) {
+  refs <- .dedupe_candidates(cands)
+  best <- .best_candidates(refs, failed)
+  chosen <- best[.break_tie(best), , drop = FALSE]
+  others <- refs[refs$ref != chosen$ref, , drop = FALSE]
+  data.frame(
+    package = chosen$package,
+    ref = chosen$ref,
+    install_ref = chosen$install_ref,
+    requested_by = chosen$requested_by,
+    conflict = nrow(others) > 0,
+    alternatives = .format_alternatives(others),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Merge identical candidates
+#'
+#' @inheritParams .choose_gilead_winner
+#' @returns `cands` with one row per reference, in the order found.
+#' @keywords internal
+.dedupe_candidates <- function(cands) {
+  cands <- cands[order(cands$order), , drop = FALSE]
+  out <- purrr::map(unique(cands$ref), function(key) {
+    rows <- cands[cands$ref == key, , drop = FALSE]
+    first <- rows[1, , drop = FALSE]
+    first$is_local <- any(rows$is_local)
+    first$requested_by <- paste(unique(rows$requested_by), collapse = ", ")
+    first
+  })
+  .bind_or_empty(out, cands[0, , drop = FALSE])
+}
+
+#' Keep the highest-ranked candidates
+#'
+#' @param refs (`data.frame`) Deduplicated candidates from
+#'   [.dedupe_candidates()].
+#' @inheritParams .pkg-params
+#' @returns The candidates in the best tier, with a `tier` column, in the order
+#'   found. Unavailable candidates are dropped unless nothing else is left.
+#' @keywords internal
+.best_candidates <- function(refs, failed) {
+  pool <- refs[!refs$ref %in% failed, , drop = FALSE]
+  if (!nrow(pool)) {
+    pool <- refs
+  }
+  pool$tier <- .gilead_ref_tier(pool$type, pool$is_local)
+  best <- pool[pool$tier == min(pool$tier), , drop = FALSE]
+  best[order(best$order), , drop = FALSE]
+}
+
+#' Break a tie between equally ranked candidates
+#'
+#' @param best (`data.frame`) Candidates from [.best_candidates()].
+#' @returns The row number of the winner.
+#' @keywords internal
+.break_tie <- function(best) {
+  if (nrow(best) == 1) {
+    return(1L)
+  }
+  if (best$tier[[1]] == 5L) {
+    return(.most_recent_ref(best))
+  }
+  winner <- .highest_pr(best)
+  .warn_conflict(best, winner)
+  winner
+}
+
+#' Find the most recently committed reference
+#'
+#' @inheritParams .break_tie
+#' @returns The row number of the most recent reference, or `1` if no dates are
+#'   available.
+#' @keywords internal
+.most_recent_ref <- function(best) {
+  dates <- purrr::map_dbl(seq_len(nrow(best)), function(i) {
+    as.numeric(.ref_commit_date(best[i, , drop = FALSE]))
+  })
+  if (all(is.na(dates))) 1L else which.max(dates)
+}
+
+#' Find the highest-numbered pull request
+#'
+#' @inheritParams .break_tie
+#' @returns The row number of the highest pull request, or `1` if there are no
+#'   pull requests.
+#' @keywords internal
+.highest_pr <- function(best) {
+  pr_numbers <- suppressWarnings(as.integer(best$value))
+  pr_numbers[best$type != "pr"] <- NA_integer_
+  if (all(is.na(pr_numbers))) 1L else which.max(pr_numbers)
+}
+
+#' Warn about conflicting references
+#'
+#' @inheritParams .break_tie
+#' @param winner (`integer`) Row number of the winner.
+#' @returns `NULL`, invisibly, after signalling a warning of class
+#'   `gsm.utils-warning-pkg_conflict`.
+#' @keywords internal
+.warn_conflict <- function(best, winner) {
+  package <- best$package[[1]]
+  cli::cli_warn(
+    c(
+      "Conflicting references requested for {.pkg {package}}.",
+      purrr::set_names(
+        sprintf(
+          "{.val %s} (requested by %s)",
+          .cli_escape(best$ref),
+          .cli_escape(best$requested_by)
+        ),
+        rep("*", nrow(best))
+      ),
+      "i" = "Using {.val {best$ref[[winner]]}}."
+    ),
+    class = "gsm.utils-warning-pkg_conflict"
+  )
+}
+
+#' Describe alternative references
+#'
+#' @param others (`data.frame`) Candidates that didn't win.
+#' @returns A string, or `NA` if there are no alternatives.
+#' @keywords internal
+.format_alternatives <- function(others) {
+  if (!nrow(others)) {
+    return(NA_character_)
+  }
+  paste(
+    sprintf("%s (requested by %s)", others$ref, others$requested_by),
+    collapse = "; "
+  )
+}
+
+#' Escape braces for cli
+#'
+#' @param x (`character`) Text to escape.
+#' @returns `x` with `{` and `}` doubled.
+#' @keywords internal
+.cli_escape <- function(x) {
+  gsub("}", "}}", gsub("{", "{{", x, fixed = TRUE), fixed = TRUE)
+}
+
+# Planning ---------------------------------------------------------------------
+
+#' Plan installation steps
+#'
+#' Local packages are never installed from a remote reference. When `pkg` is
+#' `NULL` and a Gilead package hard-depends on the local package (a circular
+#' dependency), the local package is installed from `root` without
+#' dependencies, but only if no version of it is installed yet.
+#'
+#' @inheritParams .pkg-params
+#' @inheritParams pkg
+#' @returns A list with `other_roots` (non-Gilead references from `pkg`),
+#'   `deps` (non-Gilead dependency references), `gilead` (Gilead packages in
+#'   installation order), and `installs` (packages to install without
+#'   dependencies, in installation order; see [.install_rows()]).
+#' @keywords internal
+.plan_installs <- function(roots, tree, resolved, dep_types, lib) {
+  descs <- purrr::map(
+    purrr::set_names(resolved$ref, resolved$package),
+    function(ref) tree$descs[[ref]]
+  )
+  needs <- .collect_needs(roots, descs, dep_types)
+  local_installs <- .local_installs(roots, needs$needed_by, lib)
+  installs <- .install_rows(
+    needs$gilead,
+    local_installs,
+    descs,
+    resolved,
+    needs$needed_by
+  )
+  list(
+    other_roots = .roots_field(roots, "other", "install_ref"),
+    deps = .other_dep_refs(
+      setdiff(needs$other, .roots_field(roots, "other")),
+      tree$other_remotes
+    ),
+    gilead = installs$package[installs$kind == "gilead"],
+    installs = installs
+  )
+}
+
+#' Find the packages needed by the roots
+#'
+#' @inheritParams .pkg-params
+#' @returns A list with `gilead` (needed Gilead packages), `other` (needed
+#'   non-Gilead packages), and `needed_by` (a list, named by local package, of
+#'   Gilead packages that hard-depend on it).
+#' @keywords internal
+.collect_needs <- function(roots, descs, dep_types) {
+  state <- new.env(parent = emptyenv())
+  state$descs <- descs
+  state$local_pkgs <- .roots_field(roots, "local")
+  state$gilead <- character()
+  state$other <- character()
+  state$queue <- character()
+  state$needed_by <- list()
+
+  for (root in roots) {
+    .need_root(state, root, dep_types)
+  }
+  while (length(state$queue)) {
+    package <- state$queue[[1]]
+    state$queue <- state$queue[-1]
+    .need_gilead(state, package, .hard_dep_types)
+  }
+  list(gilead = state$gilead, other = state$other, needed_by = state$needed_by)
+}
+
+#' Record the packages needed by a root
+#'
+#' @inheritParams .collect_root
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.need_root <- function(state, root, dep_types) {
+  if (root$kind == "local") {
+    .need_packages(state, .desc_deps(root$desc, dep_types))
+  } else if (root$kind == "gilead") {
+    state$gilead <- union(state$gilead, root$package)
+    .need_gilead(state, root$package, dep_types)
+  }
+  invisible()
+}
+
+#' Record the packages needed by a Gilead package
+#'
+#' Also records which local packages it hard-depends on.
+#'
+#' @inheritParams .pkg-params
+#' @param package (`string`) A Gilead package.
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.need_gilead <- function(state, package, dep_types) {
+  desc <- state$descs[[package]]
+  .need_packages(state, .desc_deps(desc, dep_types))
+  hard_deps <- .desc_deps(desc, .hard_dep_types)
+  for (local_pkg in intersect(hard_deps, state$local_pkgs)) {
+    state$needed_by[[local_pkg]] <- union(
+      state$needed_by[[local_pkg]],
+      package
+    )
+  }
+  invisible()
+}
+
+#' Record needed packages
+#'
+#' New Gilead packages are queued so their own dependencies are found.
+#'
+#' @inheritParams .pkg-params
+#' @param deps (`character`) Needed packages.
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.need_packages <- function(state, deps) {
+  deps <- setdiff(deps, c(.base_packages, state$local_pkgs))
+  gilead_pkgs <- names(state$descs)
+  new_gilead <- setdiff(intersect(deps, gilead_pkgs), state$gilead)
+  state$gilead <- c(state$gilead, new_gilead)
+  state$queue <- c(state$queue, new_gilead)
+  state$other <- union(state$other, setdiff(deps, gilead_pkgs))
+  invisible()
+}
+
+#' Choose local packages to install
+#'
+#' @inheritParams .pkg-params
+#' @inheritParams pkg
+#' @param needed_by (`list`) Gilead packages that need each local package, from
+#'   [.collect_needs()].
+#' @returns The local roots to install: `local::` requests, and local packages
+#'   that are needed but not installed.
+#' @keywords internal
+.local_installs <- function(roots, needed_by, lib) {
+  roots <- purrr::keep(roots, function(root) root$kind == "local")
+  purrr::keep(roots, function(root) {
+    !is.null(root$install_ref) ||
+      (length(needed_by[[root$package]]) > 0 &&
+        !.is_pkg_installed(root$package, lib))
+  })
+}
+
+#' Build the table of packages to install without dependencies
+#'
+#' @param gilead (`character`) Needed Gilead packages.
+#' @param local_installs (`list`) Local roots from [.local_installs()].
+#' @inheritParams .local_installs
+#' @inheritParams .pkg-params
+#' @returns A data frame with columns `package`, `ref`, `kind` (`"gilead"` or
+#'   `"local"`), and `needed_by` (for local packages), in installation order.
+#' @keywords internal
+.install_rows <- function(gilead, local_installs, descs, resolved, needed_by) {
+  local_pkgs <- .roots_field(local_installs, "local")
+  deps <- c(
+    purrr::map(descs[gilead], function(desc) .desc_deps(desc, .hard_dep_types)),
+    purrr::map(
+      purrr::set_names(local_installs, local_pkgs),
+      function(root) .desc_deps(root$desc, .hard_dep_types)
+    )
+  )
+  ordered <- .order_gilead_installs(c(gilead, local_pkgs), deps)
+  is_local <- ordered %in% local_pkgs
+  local_refs <- purrr::map_chr(local_installs, function(root) {
+    root$install_ref %||% paste0("local::", root$path)
+  })
+  data.frame(
+    package = ordered,
+    ref = ifelse(
+      is_local,
+      local_refs[match(ordered, local_pkgs)],
+      resolved$install_ref[match(ordered, resolved$package)]
+    ),
+    kind = ifelse(is_local, "local", "gilead"),
+    needed_by = purrr::map_chr(ordered, function(package) {
+      if (package %in% local_pkgs) {
+        paste(needed_by[[package]], collapse = ", ")
+      } else {
+        NA_character_
+      }
+    }),
+    stringsAsFactors = FALSE
+  )
+}
+
+#' Check whether a package is installed
+#'
+#' @param package (`string`) Package name.
+#' @inheritParams pkg
+#' @returns `TRUE` if the package is installed in `lib` or [.libPaths()].
+#' @keywords internal
+.is_pkg_installed <- function(package, lib) {
+  paths <- find.package(
+    package,
+    lib.loc = unique(c(lib, .libPaths())),
+    quiet = TRUE
+  )
+  length(paths) > 0
+}
+
+#' Use non-Gilead Remotes for dependencies
+#'
+#' @param packages (`character`) Needed non-Gilead packages.
+#' @param other_remotes (`data.frame`) Non-Gilead `Remotes` from
+#'   [.collect_gilead_tree()].
+#' @returns A character vector of references, preferring `Remotes` requested by
+#'   the local package (or `pkg`), then the first found.
+#' @keywords internal
+.other_dep_refs <- function(packages, other_remotes) {
+  other_remotes <- other_remotes[
+    order(!other_remotes$is_local, seq_len(nrow(other_remotes))),
+    ,
+    drop = FALSE
+  ]
+  purrr::map_chr(packages, function(package) {
+    refs <- other_remotes$ref[other_remotes$package == package]
+    if (length(refs)) refs[[1]] else package
+  })
+}
+
+#' Order packages so dependencies are installed first
+#'
+#' @param packages (`character`) Packages to order.
+#' @param deps (`list`) Named list of dependencies for each package.
+#' @returns A character vector of `packages`, dependencies first. Packages in
+#'   dependency cycles keep their original relative order at the end.
+#' @keywords internal
+.order_gilead_installs <- function(packages, deps) {
+  ordered <- character()
+  remaining <- packages
+  repeat {
+    ready <- purrr::keep(remaining, function(package) {
+      all(intersect(deps[[package]], remaining) == package)
+    })
+    if (!length(ready)) {
+      return(c(ordered, remaining))
+    }
+    ordered <- c(ordered, ready)
+    remaining <- setdiff(remaining, ready)
+  }
+}
+
+# Installation -----------------------------------------------------------------
+
+#' Install packages with pak
+#'
+#' @inheritParams pkg
+#' @returns The result of [pak::pkg_install()].
+#' @keywords internal
+.pak_install <- function(pkg, lib, upgrade, ask, dependencies) {
+  pak::pkg_install(
+    pkg,
+    lib = lib,
+    upgrade = upgrade,
+    ask = ask,
+    dependencies = dependencies
+  )
+}
+
+#' Ask the user whether to continue
+#'
+#' @param question (`string`) The question to ask.
+#' @returns `TRUE` if the user answers yes.
+#' @keywords internal
+.ask_to_continue <- function(question) {
+  answer <- readline(paste0("? ", question, " (Y/n) "))
+  tolower(trimws(answer)) %in% c("", "y", "yes", "yeah", "yep")
+}
+
+# Lets tests mock base::readline().
+readline <- NULL
+
+#' Run an installation plan
+#'
+#' @inheritParams .pkg-params
+#' @inheritParams pkg
+#' @returns A named character vector of pak's `lib_status` for each package in
+#'   `plan$installs` (such as `"new"`, `"update"`, or `"current"`), or `NULL`
+#'   if the user cancelled.
+#' @keywords internal
+.run_install_plan <- function(plan, lib, upgrade, ask, dependencies) {
+  .install_other_deps(plan, lib, upgrade, ask, dependencies)
+  installs <- plan$installs
+  if (ask && nrow(installs) && !.confirm_installs(installs$ref)) {
+    return(NULL)
+  }
+  status <- purrr::set_names(
+    rep(NA_character_, nrow(installs)),
+    installs$package
+  )
+  for (i in seq_len(nrow(installs))) {
+    status[[i]] <- tryCatch(
+      .install_without_deps(installs[i, , drop = FALSE], lib),
+      error = function(e) .abort_partial_install(installs$ref, i, e)
+    )
+  }
+  status
+}
+
+#' Abort after a failed installation
+#'
+#' @param refs (`character`) References in the installation plan.
+#' @param i (`integer`) Index of the reference that failed.
+#' @param parent (`condition`) The error from pak.
+#' @returns Nothing; always errors.
+#' @keywords internal
+.abort_partial_install <- function(refs, i, parent) {
+  done <- refs[seq_len(i - 1)]
+  cli::cli_abort(
+    c(
+      "Can't install {.val {refs[[i]]}}.",
+      "v" = if (length(done)) "Already installed: {.val {done}}.",
+      "x" = "Not installed: {.val {refs[i:length(refs)]}}."
+    ),
+    parent = parent,
+    call = NULL,
+    class = "gsm.utils-error-pkg_install"
+  )
+}
+
+#' Install non-Gilead packages
+#'
+#' Non-Gilead dependencies are installed in one call. Non-Gilead packages from
+#' `pkg` join that call unless they need different `dependencies`.
+#'
+#' @inheritParams .pkg-params
+#' @inheritParams pkg
+#' @returns `NULL`, invisibly.
+#' @keywords internal
+.install_other_deps <- function(plan, lib, upgrade, ask, dependencies) {
+  same_deps <- identical(dependencies, NA)
+  first_call <- c(if (same_deps) plan$other_roots, plan$deps)
+  if (length(first_call)) {
+    .pak_install(first_call, lib, upgrade, ask, NA)
+  }
+  if (!same_deps && length(plan$other_roots)) {
+    .pak_install(plan$other_roots, lib, upgrade, ask, dependencies)
+  }
+  invisible()
+}
+
+#' Confirm installation of packages without dependencies
+#'
+#' @param refs (`character`) References to install.
+#' @returns `TRUE` if the user wants to continue.
+#' @keywords internal
+.confirm_installs <- function(refs) {
+  cli::cli_inform(c(
+    "Will install th{?is/ese} {length(refs)} gsm package version{?s}:",
+    purrr::set_names(refs, rep("*", length(refs)))
+  ))
+  if (.ask_to_continue("Do you want to continue")) {
+    return(TRUE)
+  }
+  cli::cli_inform(c("x" = "Installation cancelled."))
+  FALSE
+}
+
+#' Install one package without dependencies
+#'
+#' pak's messages are suppressed; errors and warnings still surface.
+#'
+#' @param install (`data.frame`) A single row from [.install_rows()].
+#' @inheritParams pkg
+#' @returns pak's `lib_status` for the package (such as `"new"`, `"update"`,
+#'   or `"current"`), or `NA` if pak doesn't report it.
+#' @keywords internal
+.install_without_deps <- function(install, lib) {
+  res <- suppressMessages(.pak_install(
+    install$ref,
+    lib,
+    upgrade = TRUE,
+    ask = FALSE,
+    dependencies = FALSE
+  ))
+  if (!is.na(install$needed_by) && nzchar(install$needed_by)) {
+    needed_by <- strsplit(install$needed_by, ", ", fixed = TRUE)[[1]]
+    cli::cli_inform(c(
+      "i" = paste0(
+        "Installed local {.pkg {install$package}} without dependencies ",
+        "because {.pkg {needed_by}} depend{?s/} on it."
+      )
+    ))
+  }
+  status <- res$lib_status[res$package %in% install$package]
+  if (length(status) == 1) status else NA_character_
+}
+
+#' Report installed Gilead references
+#'
+#' @inheritParams .pkg-params
+#' @returns `NULL`, invisibly.
+#' @keywords internal
+.inform_gilead_resolution <- function(installed) {
+  for (i in seq_len(nrow(installed))) {
+    .inform_gilead_install(installed[i, , drop = FALSE])
+  }
+  invisible()
+}
+
+#' Report one installed Gilead reference
+#'
+#' @param row (`data.frame`) A single row of `installed`.
+#' @returns `NULL`, invisibly.
+#' @keywords internal
+.inform_gilead_install <- function(row) {
+  action <- if (identical(row$status, "current")) {
+    "{.val {row$ref}} is already up to date"
+  } else {
+    "installed {.val {row$ref}}"
+  }
+  msg <- paste0(
+    "{.pkg {row$package}}: ",
+    action,
+    " (requested by {row$requested_by})."
+  )
+  if (row$conflict) {
+    cli::cli_inform(c("!" = paste(msg, "Also requested: {row$alternatives}.")))
+  } else {
+    cli::cli_inform(c("v" = msg))
+  }
+  invisible()
+}

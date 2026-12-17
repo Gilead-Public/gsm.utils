@@ -1,5 +1,7 @@
 # gsm.utils (development version)
 
+- `pkg()` is a new drop-in replacement for `pak::pak()` that resolves conflicting `Remotes` for Gilead packages (`Gilead-Public/*` and `Gilead-BioStats/*`) by choosing a single reference per package, then installs the winners (#165).
+
 # gsm.utils v0.4.1
 
 This patch release introduces helpers for adding additional files to package websites.
