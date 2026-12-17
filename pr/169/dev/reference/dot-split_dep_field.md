@@ -5,7 +5,7 @@ Split a comma-separated DESCRIPTION field
 ## Usage
 
 ``` r
-.split_dep_field(x, strip_versions = TRUE)
+.split_dep_field(x)
 ```
 
 ## Arguments
@@ -14,10 +14,6 @@ Split a comma-separated DESCRIPTION field
 
   (`string`) Field value, or `NA`.
 
-- strip_versions:
-
-  (`boolean`) Whether to drop version requirements and `R`.
-
 ## Value
 
-A character vector of unique entries.
+A character vector of unique, non-empty entries.

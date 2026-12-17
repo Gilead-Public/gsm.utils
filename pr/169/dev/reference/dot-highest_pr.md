@@ -17,5 +17,5 @@ Find the highest-numbered pull request
 
 ## Value
 
-The row number of the highest pull request, or `1` if there are no pull
-requests.
+The row number of the highest pull request if all candidates are pull
+requests, and `1` otherwise.

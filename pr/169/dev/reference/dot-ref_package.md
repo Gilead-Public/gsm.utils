@@ -1,6 +1,9 @@
 # Find the package name of each reference
 
-Find the package name of each reference
+For non-GitHub references without a `<package>=` prefix, the name is
+inferred from the last component of the reference, as pak does for git
+remotes (see
+[`.guess_ref_package()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-guess_ref_package.md)).
 
 ## Usage
 

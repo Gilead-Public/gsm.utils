@@ -17,5 +17,7 @@ Parse DESCRIPTION contents
 
 ## Value
 
-A list with `package`, `deps` (a data frame with `package` and `type`
-columns), and `remotes` (a character vector).
+A list with `package`, `deps` (a data frame with `package`, `type`, and
+`version` columns; see
+[`.parse_dep_field()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_dep_field.md)),
+and `remotes` (a character vector).

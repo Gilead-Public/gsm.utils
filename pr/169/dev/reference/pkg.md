@@ -127,11 +127,13 @@ reference found wins. A warning describes the conflict. References whose
 ### Installation
 
 Non-Gilead dependencies are installed with a single call to
-[`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html).
-Each winning Gilead reference is then installed with
-`dependencies = FALSE` in dependency order (so its own pinned Gilead
-references don't override the winners). Packages in `pkg` with `local::`
-references are installed the same way, in dependency order.
+[`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html),
+with the highest minimum (`>=`) version required by the local package or
+the Gilead packages (as `<package>@>=<version>`). Each winning Gilead
+reference is then installed with `dependencies = FALSE` in dependency
+order (so its own pinned Gilead references don't override the winners).
+Packages in `pkg` with `local::` references are installed the same way,
+in dependency order.
 
 When `pkg` is `NULL` and a Gilead dependency hard-depends on the local
 package (a circular dependency, such as a package that `Suggests` a

@@ -1,6 +1,7 @@
 # Collect references from candidates until none are left to fetch
 
-Collect references from candidates until none are left to fetch
+Only hard `Remotes` count, except for packages requested in `pkg`, which
+use the requested dependency types (even if another reference wins).
 
 ## Usage
 
