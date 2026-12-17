@@ -1,3 +1,5 @@
+# gsm.utils (development version)
+
 # gsm.utils v0.4.1
 
 This patch release introduces helpers for adding additional files to package websites.
