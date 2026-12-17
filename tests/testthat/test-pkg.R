@@ -8,17 +8,30 @@ test_that(".parse_remote_refs() parses pak-style references (#165)", {
     "Gilead-Public/gsm.mapping",
     "r-lib/cli@main",
     "dplyr",
-    "url::https://example.com/a.tar.gz"
+    "url::https://example.com/a.tar.gz",
+    "url::https://example.com/src/b_1.0.tar.gz",
+    "git::https://gitlab.com/org/c.git@v1",
+    "bioc::d",
+    "url::https://example.com/download?id=1"
   ))
   expect_equal(
     refs$package,
-    c("foo", "gsm.kri", "workr", rep("gsm.mapping", 3), "cli", "dplyr", NA)
+    c(
+      "foo",
+      "gsm.kri",
+      "workr",
+      rep("gsm.mapping", 3),
+      "cli",
+      "dplyr",
+      letters[1:4],
+      NA
+    )
   )
   expect_equal(
     refs$type,
-    c("dev", "pr", "release", "main", "ref", "default", "main", NA, NA)
+    c("dev", "pr", "release", "main", "ref", "default", "main", rep(NA, 6))
   )
-  expect_equal(refs$gilead, c(rep(TRUE, 6), rep(FALSE, 3)))
+  expect_equal(refs$gilead, c(rep(TRUE, 6), rep(FALSE, 7)))
   expect_equal(
     refs$install_ref[1:2],
     c("foo=Gilead-Public/gsm.core@dev", "Gilead-BioStats/gsm.kri#12")
@@ -91,13 +104,22 @@ test_that(".parse_description_text() extracts deps and remotes (#165)", {
     "Package: a",
     "Depends: R (>= 4.1.0)",
     "Imports: cli,\n    gsm.core (>= 1.0.0)",
-    "Suggests: testthat (>= 3.0.0)",
+    "Suggests: testthat (>= 3.0.0), gsm.core (>= 1.2.0), x (>= 1.0-ab)",
     "Remotes: gsm.core=Gilead-Public/gsm.core@dev,\n    r-lib/cli",
     sep = "\n"
   ))
   expect_equal(desc$package, "a")
   expect_equal(.desc_deps(desc, .hard_dep_types), c("cli", "gsm.core"))
-  expect_equal(.desc_deps(desc, "Suggests"), "testthat")
+  expect_equal(.desc_deps(desc, "Suggests"), c("testthat", "gsm.core", "x"))
+  expect_equal(
+    desc$deps$version,
+    c(NA, "1.0.0", "3.0.0", "1.2.0", "1.0-ab")
+  )
+  expect_equal(
+    .min_versions(list(desc, NULL)),
+    c(gsm.core = "1.2.0", testthat = "3.0.0")
+  )
+  expect_length(.min_versions(list()), 0)
   expect_equal(
     desc$remotes,
     c("gsm.core=Gilead-Public/gsm.core@dev", "r-lib/cli")
@@ -157,6 +179,17 @@ test_that(".choose_gilead_winner() breaks ties with a warning (#165)", {
   ))
   expect_snapshot(winner <- .choose_gilead_winner(cands))
   expect_equal(winner$ref, "Gilead-Public/gsm.core@branch-b")
+
+  # Mixed top-tier ties keep the first reference, even if others are PRs.
+  cands <- candidate_rows(
+    c("Gilead-Public/gsm.core@my-fix", "Gilead-Public/gsm.core#12"),
+    is_local = TRUE
+  )
+  expect_warning(
+    winner <- .choose_gilead_winner(cands),
+    class = "gsm.utils-warning-pkg_conflict"
+  )
+  expect_equal(winner$ref, "Gilead-Public/gsm.core@my-fix")
 })
 
 test_that(".choose_gilead_winner() dedupes and skips unavailable refs (#165)", {
@@ -230,7 +263,10 @@ test_that("pkg() installs local dev deps with Gilead-aware resolution (#165)", {
         "tidyverse/dplyr"
       )
     ),
-    "Gilead-Public/gsm.core@my-fix" = desc_text("gsm.core", imports = "rlang"),
+    "Gilead-Public/gsm.core@my-fix" = desc_text(
+      "gsm.core",
+      imports = "rlang (>= 1.1.0)"
+    ),
     "Gilead-Public/gsm.core@dev" = desc_text("gsm.core"),
     "Gilead-Public/gsm.core#7" = desc_text("gsm.core"),
     "Gilead-Public/gsm.mapping@dev" = desc_text(
@@ -248,7 +284,7 @@ test_that("pkg() installs local dev deps with Gilead-aware resolution (#165)", {
   calls <- pak_calls$calls
   expect_setequal(
     calls[[1]]$pkg,
-    c("cli", "testthat", "tidyverse/dplyr", "rlang")
+    c("cli", "testthat", "tidyverse/dplyr", "rlang@>=1.1.0")
   )
   expect_identical(calls[[1]]$dependencies, NA)
   expect_true(calls[[1]]$upgrade)
@@ -391,6 +427,20 @@ test_that("pkg() respects dependencies for Remotes of requested packages (#165)"
   expect_equal(
     purrr::map(pak_calls$calls, "pkg"),
     list("rlang", core, "Gilead-Public/gsm.kri@dev")
+  )
+
+  # A winner replacing a requested ref uses the requested dependencies.
+  pak_calls <- local_fake_pak()
+  suppressMessages(pkg(
+    c("Gilead-Public/gsm.kri@dev", "Gilead-Public/gsm.core@main"),
+    dependencies = TRUE,
+    ask = FALSE
+  ))
+  calls <- pak_calls$calls
+  expect_setequal(calls[[1]]$pkg, c("rlang", "r-lib/testthat"))
+  expect_setequal(
+    purrr::map_chr(calls[-1], "pkg"),
+    c("Gilead-Public/gsm.mapping@dev", core, "Gilead-Public/gsm.kri@dev")
   )
 })
 

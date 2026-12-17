@@ -4,16 +4,13 @@
 \alias{.split_dep_field}
 \title{Split a comma-separated DESCRIPTION field}
 \usage{
-.split_dep_field(x, strip_versions = TRUE)
+.split_dep_field(x)
 }
 \arguments{
 \item{x}{(\code{string}) Field value, or \code{NA}.}
-
-\item{strip_versions}{(\code{boolean}) Whether to drop version requirements and
-\code{R}.}
 }
 \value{
-A character vector of unique entries.
+A character vector of unique, non-empty entries.
 }
 \description{
 Split a comma-separated DESCRIPTION field

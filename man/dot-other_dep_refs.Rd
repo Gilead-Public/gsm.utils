@@ -4,17 +4,21 @@
 \alias{.other_dep_refs}
 \title{Use non-Gilead Remotes for dependencies}
 \usage{
-.other_dep_refs(packages, other_remotes)
+.other_dep_refs(packages, other_remotes, min_versions)
 }
 \arguments{
 \item{packages}{(\code{character}) Needed non-Gilead packages.}
 
 \item{other_remotes}{(\code{data.frame}) Non-Gilead \code{Remotes} from
 \code{\link[=.collect_gilead_tree]{.collect_gilead_tree()}}.}
+
+\item{min_versions}{(\code{character}) Minimum versions, named by package, from
+\code{\link[=.min_versions]{.min_versions()}}.}
 }
 \value{
 A character vector of references, preferring \code{Remotes} requested by
-the local package (or \code{pkg}), then the first found.
+the local package (or \code{pkg}), then the first found. Packages without
+\code{Remotes} get a \verb{@>=} requirement if they have a minimum version.
 }
 \description{
 Use non-Gilead Remotes for dependencies

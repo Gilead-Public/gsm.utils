@@ -13,6 +13,7 @@
 \code{NULL}, invisibly; \code{state} is updated.
 }
 \description{
-Collect references from candidates until none are left to fetch
+Only hard \code{Remotes} count, except for packages requested in \code{pkg}, which use
+the requested dependency types (even if another reference wins).
 }
 \keyword{internal}

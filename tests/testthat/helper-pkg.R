@@ -138,7 +138,8 @@ local_dependencies_fixture <- function(env = parent.frame()) {
         imports = "gsm.core",
         remotes = "Gilead-Public/gsm.core@dev"
       ),
-      "Gilead-Public/gsm.mapping@dev" = desc_text("gsm.mapping")
+      "Gilead-Public/gsm.mapping@dev" = desc_text("gsm.mapping"),
+      "Gilead-Public/gsm.core@main" = desc_text("gsm.core", imports = "rlang")
     ),
     env = env
   )

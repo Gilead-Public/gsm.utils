@@ -10,8 +10,9 @@
 \item{dcf}{(\code{matrix}) A matrix as returned by \code{\link[=read.dcf]{read.dcf()}}.}
 }
 \value{
-A list with \code{package}, \code{deps} (a data frame with \code{package} and
-\code{type} columns), and \code{remotes} (a character vector).
+A list with \code{package}, \code{deps} (a data frame with \code{package}, \code{type},
+and \code{version} columns; see \code{\link[=.parse_dep_field]{.parse_dep_field()}}), and \code{remotes} (a
+character vector).
 }
 \description{
 Parse DESCRIPTION contents

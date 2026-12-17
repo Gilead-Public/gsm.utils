@@ -10,8 +10,8 @@
 \item{best}{(\code{data.frame}) Candidates from \code{\link[=.best_candidates]{.best_candidates()}}.}
 }
 \value{
-The row number of the highest pull request, or \code{1} if there are no
-pull requests.
+The row number of the highest pull request if all candidates are
+pull requests, and \code{1} otherwise.
 }
 \description{
 Find the highest-numbered pull request

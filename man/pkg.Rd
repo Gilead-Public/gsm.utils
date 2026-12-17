@@ -103,7 +103,8 @@ can't be fetched only win if no alternative is available.
 \subsection{Installation}{
 
 Non-Gilead dependencies are installed with a single call to
-\code{\link[pak:pkg_install]{pak::pkg_install()}}. Each winning Gilead reference is then installed with
+\code{\link[pak:pkg_install]{pak::pkg_install()}}, with the highest minimum (\code{>=}) version required by
+the local package or the Gilead packages (as \verb{<package>@>=<version>}). Each winning Gilead reference is then installed with
 \code{dependencies = FALSE} in dependency order (so its own pinned Gilead
 references don't override the winners). Packages in \code{pkg} with \verb{local::}
 references are installed the same way, in dependency order.

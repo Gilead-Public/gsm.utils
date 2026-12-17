@@ -14,7 +14,7 @@
     Code
       result <- pkg(root = dir, ask = FALSE)
     Message
-      v pak installed "cli", "testthat", "tidyverse/dplyr", and "rlang".
+      v pak installed "cli", "testthat", "tidyverse/dplyr", and "rlang@>=1.1.0".
       ! gsm.core: installed "Gilead-Public/gsm.core@my-fix" (requested by gsm.local (local)). Also requested: Gilead-Public/gsm.core@dev (requested by Gilead-Public/gsm.reporting@dev); Gilead-Public/gsm.core#7 (requested by Gilead-Public/gsm.mapping@dev).
       v gsm.mapping: "Gilead-Public/gsm.mapping@dev" is already up to date (requested by Gilead-Public/gsm.reporting@dev).
       v gsm.reporting: installed "Gilead-Public/gsm.reporting@dev" (requested by gsm.local (local)).

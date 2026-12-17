@@ -54,7 +54,8 @@
 #' ## Installation
 #'
 #' Non-Gilead dependencies are installed with a single call to
-#' [pak::pkg_install()]. Each winning Gilead reference is then installed with
+#' [pak::pkg_install()], with the highest minimum (`>=`) version required by
+#' the local package or the Gilead packages (as `<package>@>=<version>`). Each winning Gilead reference is then installed with
 #' `dependencies = FALSE` in dependency order (so its own pinned Gilead
 #' references don't override the winners). Packages in `pkg` with `local::`
 #' references are installed the same way, in dependency order.
@@ -286,6 +287,10 @@ NULL
 
 #' Find the package name of each reference
 #'
+#' For non-GitHub references without a `<package>=` prefix, the name is
+#' inferred from the last component of the reference, as pak does for git
+#' remotes (see [.guess_ref_package()]).
+#'
 #' @inheritParams .parse_remote_refs
 #' @param parts (`data.frame`) Reference parts from [.match_github_refs()].
 #' @returns A character vector of package names (`NA` when unknown).
@@ -294,13 +299,27 @@ NULL
   non_github <- ifelse(
     grepl("^[A-Za-z][A-Za-z0-9.]*=", x),
     sub("=.*$", "", x),
-    ifelse(grepl("^[A-Za-z][A-Za-z0-9.]*$", x), x, NA_character_)
+    .guess_ref_package(x)
   )
   ifelse(
     parts$github,
     ifelse(nzchar(parts$name), parts$name, parts$repo),
     non_github
   )
+}
+
+#' Guess the package name of a non-GitHub reference
+#'
+#' @inheritParams .parse_remote_refs
+#' @returns A character vector of package names (`NA` when the guess isn't a
+#'   valid package name).
+#' @keywords internal
+.guess_ref_package <- function(x) {
+  name <- basename(sub("/+$", "", sub("^[A-Za-z]+::", "", x)))
+  name <- sub("[@#].*$", "", name)
+  name <- sub("\\.git$", "", name)
+  name <- sub("(_[^_]*)?\\.(tar\\.gz|tgz|zip)$", "", name)
+  ifelse(grepl("^[A-Za-z][A-Za-z0-9.]*$", name), name, NA_character_)
 }
 
 #' Build canonical reference strings
@@ -396,23 +415,43 @@ NULL
 #' Parse DESCRIPTION contents
 #'
 #' @param dcf (`matrix`) A matrix as returned by [read.dcf()].
-#' @returns A list with `package`, `deps` (a data frame with `package` and
-#'   `type` columns), and `remotes` (a character vector).
+#' @returns A list with `package`, `deps` (a data frame with `package`, `type`,
+#'   and `version` columns; see [.parse_dep_field()]), and `remotes` (a
+#'   character vector).
 #' @keywords internal
 .parse_description <- function(dcf) {
   dep_types <- c(.hard_dep_types, "Suggests", "Enhances")
   deps <- purrr::map(dep_types, function(type) {
-    packages <- .split_dep_field(.dcf_field(dcf, type))
-    data.frame(
-      package = packages,
-      type = rep(type, length(packages)),
-      stringsAsFactors = FALSE
-    )
+    .parse_dep_field(.dcf_field(dcf, type), type)
   })
   list(
     package = unname(.dcf_field(dcf, "Package")),
     deps = do.call(rbind, deps),
-    remotes = .split_dep_field(.dcf_field(dcf, "Remotes"), FALSE)
+    remotes = .split_dep_field(.dcf_field(dcf, "Remotes"))
+  )
+}
+
+#' Parse a DESCRIPTION dependency field
+#'
+#' @inheritParams .split_dep_field
+#' @param type (`string`) Dependency type, such as `"Imports"`.
+#' @returns A data frame with columns `package`, `type`, and `version` (the
+#'   minimum version from a `>=` requirement, or `NA`), excluding `R`.
+#' @keywords internal
+.parse_dep_field <- function(x, type) {
+  parts <- .split_dep_field(x)
+  package <- trimws(sub("\\(.*$", "", parts))
+  version <- ifelse(
+    grepl("\\(\\s*>=", parts),
+    sub("^.*>=\\s*([^) ]+).*$", "\\1", parts),
+    NA_character_
+  )
+  keep <- nzchar(package) & package != "R" & !duplicated(package)
+  data.frame(
+    package = package[keep],
+    type = rep(type, sum(keep)),
+    version = version[keep],
+    stringsAsFactors = FALSE
   )
 }
 
@@ -440,19 +479,13 @@ NULL
 #' Split a comma-separated DESCRIPTION field
 #'
 #' @param x (`string`) Field value, or `NA`.
-#' @param strip_versions (`boolean`) Whether to drop version requirements and
-#'   `R`.
-#' @returns A character vector of unique entries.
+#' @returns A character vector of unique, non-empty entries.
 #' @keywords internal
-.split_dep_field <- function(x, strip_versions = TRUE) {
+.split_dep_field <- function(x) {
   if (length(x) == 0 || is.na(x)) {
     return(character())
   }
   parts <- trimws(strsplit(x, ",", fixed = TRUE)[[1]])
-  if (strip_versions) {
-    parts <- trimws(sub("\\(.*$", "", parts))
-    parts <- setdiff(parts, "R")
-  }
   unique(parts[nzchar(parts)])
 }
 
@@ -662,6 +695,8 @@ NULL
 .collect_gilead_tree <- function(roots, dep_types) {
   state <- new.env(parent = emptyenv())
   state$local_pkgs <- .roots_field(roots, "local")
+  state$gilead_roots <- .roots_field(roots, "gilead")
+  state$dep_types <- dep_types
   state$candidates <- .empty_candidates()
   state$other_remotes <- .empty_other_remotes()
   state$descs <- list()
@@ -701,6 +736,9 @@ NULL
 
 #' Collect references from candidates until none are left to fetch
 #'
+#' Only hard `Remotes` count, except for packages requested in `pkg`, which use
+#' the requested dependency types (even if another reference wins).
+#'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
@@ -716,7 +754,12 @@ NULL
     for (key in pending) {
       ref <- state$candidates[match(key, state$candidates$ref), , drop = FALSE]
       desc <- .fetch_into_tree(state, ref)
-      .add_remotes(state, desc, key, .hard_dep_types, FALSE)
+      dep_types <- if (ref$package %in% state$gilead_roots) {
+        union(.hard_dep_types, state$dep_types)
+      } else {
+        .hard_dep_types
+      }
+      .add_remotes(state, desc, key, dep_types, FALSE)
     }
   }
 }
@@ -965,13 +1008,14 @@ NULL
 #' Find the highest-numbered pull request
 #'
 #' @inheritParams .break_tie
-#' @returns The row number of the highest pull request, or `1` if there are no
-#'   pull requests.
+#' @returns The row number of the highest pull request if all candidates are
+#'   pull requests, and `1` otherwise.
 #' @keywords internal
 .highest_pr <- function(best) {
-  pr_numbers <- suppressWarnings(as.integer(best$value))
-  pr_numbers[best$type != "pr"] <- NA_integer_
-  if (all(is.na(pr_numbers))) 1L else which.max(pr_numbers)
+  if (any(best$type != "pr")) {
+    return(1L)
+  }
+  which.max(as.integer(best$value))
 }
 
 #' Warn about conflicting references
@@ -1058,7 +1102,11 @@ NULL
     other_roots = .roots_field(roots, "other", "install_ref"),
     deps = .other_dep_refs(
       setdiff(needs$other, .roots_field(roots, "other")),
-      tree$other_remotes
+      tree$other_remotes,
+      .min_versions(c(
+        purrr::map(purrr::keep(roots, ~ .x$kind == "local"), "desc"),
+        descs[needs$gilead]
+      ))
     ),
     gilead = installs$package[installs$kind == "gilead"],
     installs = installs
@@ -1226,10 +1274,13 @@ NULL
 #' @param packages (`character`) Needed non-Gilead packages.
 #' @param other_remotes (`data.frame`) Non-Gilead `Remotes` from
 #'   [.collect_gilead_tree()].
+#' @param min_versions (`character`) Minimum versions, named by package, from
+#'   [.min_versions()].
 #' @returns A character vector of references, preferring `Remotes` requested by
-#'   the local package (or `pkg`), then the first found.
+#'   the local package (or `pkg`), then the first found. Packages without
+#'   `Remotes` get a `@>=` requirement if they have a minimum version.
 #' @keywords internal
-.other_dep_refs <- function(packages, other_remotes) {
+.other_dep_refs <- function(packages, other_remotes, min_versions) {
   other_remotes <- other_remotes[
     order(!other_remotes$is_local, seq_len(nrow(other_remotes))),
     ,
@@ -1237,8 +1288,33 @@ NULL
   ]
   purrr::map_chr(packages, function(package) {
     refs <- other_remotes$ref[other_remotes$package == package]
-    if (length(refs)) refs[[1]] else package
+    if (length(refs)) {
+      refs[[1]]
+    } else if (package %in% names(min_versions)) {
+      paste0(package, "@>=", min_versions[[package]])
+    } else {
+      package
+    }
   })
+}
+
+#' Find the highest minimum version of each dependency
+#'
+#' @param descs (`list`) Parsed `DESCRIPTION`s (`NULL` entries are ignored).
+#' @returns A character vector of versions, named by package.
+#' @keywords internal
+.min_versions <- function(descs) {
+  deps <- .bind_or_empty(
+    purrr::map(purrr::compact(descs), "deps"),
+    data.frame(package = character(), version = character())
+  )
+  valid <- !is.na(package_version(deps$version, strict = FALSE))
+  deps <- deps[!is.na(deps$version) & valid, , drop = FALSE]
+  versions <- purrr::map_chr(
+    split(deps$version, deps$package),
+    function(v) v[[which.max(package_version(v))]]
+  )
+  versions[unique(deps$package)]
 }
 
 #' Order packages so dependencies are installed first

@@ -15,6 +15,8 @@
 A character vector of package names (\code{NA} when unknown).
 }
 \description{
-Find the package name of each reference
+For non-GitHub references without a \verb{<package>=} prefix, the name is
+inferred from the last component of the reference, as pak does for git
+remotes (see \code{\link[=.guess_ref_package]{.guess_ref_package()}}).
 }
 \keyword{internal}
