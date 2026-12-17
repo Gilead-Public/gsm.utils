@@ -5,7 +5,7 @@ Record non-Gilead Remotes
 ## Usage
 
 ``` r
-.add_other_remotes(state, refs, is_local)
+.add_other_remotes(state, refs, requested_by, is_local)
 ```
 
 ## Arguments
@@ -18,6 +18,10 @@ Record non-Gilead Remotes
 
   (`data.frame`) Parsed references from
   [`.parse_remote_refs()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_remote_refs.md).
+
+- requested_by:
+
+  (`string`) Label for who requested the references.
 
 - is_local:
 

@@ -48,7 +48,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.other_dep_refs</span><span class="op">(</span><span class="va">packages</span>, <span class="va">other_remotes</span>, <span class="va">min_versions</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.other_dep_refs</span><span class="op">(</span><span class="va">packages</span>, <span class="va">other_remotes</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -61,19 +61,14 @@
 
 <dt id="arg-other-remotes">other_remotes<a class="anchor" aria-label="anchor" href="#arg-other-remotes"></a></dt>
 <dd><p>(<code>data.frame</code>) Non-Gilead <code>Remotes</code> from
-<code><a href="dot-collect_gilead_tree.html">.collect_gilead_tree()</a></code>.</p></dd>
-
-
-<dt id="arg-min-versions">min_versions<a class="anchor" aria-label="anchor" href="#arg-min-versions"></a></dt>
-<dd><p>(<code>character</code>) Minimum versions, named by package, from
-<code><a href="dot-min_versions.html">.min_versions()</a></code>.</p></dd>
+<code><a href="dot-collect_gilead_tree.html">.collect_gilead_tree()</a></code>, from the local packages and needed winning
+references only.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A character vector of references, preferring <code>Remotes</code> requested by
-the local package (or <code>pkg</code>), then the first found. Packages without
-<code>Remotes</code> get a <code>@&gt;=</code> requirement if they have a minimum version.</p>
+the local package (or <code>pkg</code>), then the first found.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

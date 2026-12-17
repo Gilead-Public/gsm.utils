@@ -172,8 +172,10 @@ can't be fetched only win if no alternative is available.</p>
 
 
 <p>Non-Gilead dependencies are installed with a single call to
-<code><a href="https://pak.r-lib.org/reference/pkg_install.html" class="external-link">pak::pkg_install()</a></code>, with the highest minimum (<code>&gt;=</code>) version required by
-the local package or the Gilead packages (as <code>&lt;package&gt;@&gt;=&lt;version&gt;</code>). Each winning Gilead reference is then installed with
+<code><a href="https://pak.r-lib.org/reference/pkg_install.html" class="external-link">pak::pkg_install()</a></code>, using <code>Remotes</code> from the local package and the winning
+Gilead references only. Plain package references (including non-Gilead
+packages in <code>pkg</code>) get the highest minimum (<code>&gt;=</code>) version required by the
+dependencies that are installed (as <code>&lt;package&gt;@&gt;=&lt;version&gt;</code>). Each winning Gilead reference is then installed with
 <code>dependencies = FALSE</code> in dependency order (so its own pinned Gilead
 references don't override the winners). Packages in <code>pkg</code> with <code>local::</code>
 references are installed the same way, in dependency order.</p>

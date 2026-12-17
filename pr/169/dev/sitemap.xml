@@ -49,6 +49,7 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-dcf_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-dedupe_candidates.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-default_branch.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-dep_rows.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-desc_deps.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-empty_candidates.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-empty_other_remotes.html</loc></url>
@@ -102,6 +103,7 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-shared-params.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-split_dep_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-warn_conflict.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-with_min_versions.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/emit_coverage_summary.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/empty_menu_metadata_table.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/ensure_pkgdown_components.html</loc></url>

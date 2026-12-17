@@ -30,5 +30,7 @@ Find the packages needed by the roots
 ## Value
 
 A list with `gilead` (needed Gilead packages), `other` (needed
-non-Gilead packages), and `needed_by` (a list, named by local package,
-of Gilead packages that hard-depend on it).
+non-Gilead packages), `min_versions` (minimum versions of `other`; see
+[`.min_versions()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-min_versions.md)),
+and `needed_by` (a list, named by local package, of Gilead packages that
+hard-depend on it).

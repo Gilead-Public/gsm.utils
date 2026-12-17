@@ -5,14 +5,15 @@ Find the highest minimum version of each dependency
 ## Usage
 
 ``` r
-.min_versions(descs)
+.min_versions(deps)
 ```
 
 ## Arguments
 
-- descs:
+- deps:
 
-  (`list`) Parsed `DESCRIPTION`s (`NULL` entries are ignored).
+  (`data.frame`) Dependency rows (see
+  [`.parse_dep_field()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_dep_field.md)).
 
 ## Value
 

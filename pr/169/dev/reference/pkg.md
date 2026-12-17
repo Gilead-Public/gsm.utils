@@ -128,8 +128,10 @@ reference found wins. A warning describes the conflict. References whose
 
 Non-Gilead dependencies are installed with a single call to
 [`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html),
-with the highest minimum (`>=`) version required by the local package or
-the Gilead packages (as `<package>@>=<version>`). Each winning Gilead
+using `Remotes` from the local package and the winning Gilead references
+only. Plain package references (including non-Gilead packages in `pkg`)
+get the highest minimum (`>=`) version required by the dependencies that
+are installed (as `<package>@>=<version>`). Each winning Gilead
 reference is then installed with `dependencies = FALSE` in dependency
 order (so its own pinned Gilead references don't override the winners).
 Packages in `pkg` with `local::` references are installed the same way,
