@@ -141,18 +141,29 @@ runs:
         cat("::group::Install local package dependencies\n")
         needs <- split_refs(Sys.getenv("NEEDS"))
         if (length(needs)) needs <- paste0("Config/Needs/", needs)
+        # Like setup-r-dependencies, install the direct Suggests (and requested
+        # Config/Needs) of the local package and extra packages, since callers
+        # use Suggests-only features of extras (e.g., gsm.utils needs rvest for
+        # build_assets()).
+        dependencies <- c(needs, "all")
         gsm.utils::pkg(
           lib = lib,
           upgrade = TRUE,
           ask = FALSE,
-          dependencies = c(needs, "all")
+          dependencies = dependencies
         )
         cat("::endgroup::\n")
 
         extra <- split_refs(Sys.getenv("EXTRA_PACKAGES"))
         if (length(extra)) {
           cat("::group::Install extra packages\n")
-          gsm.utils::pkg(extra, lib = lib, upgrade = TRUE, ask = FALSE)
+          gsm.utils::pkg(
+            extra,
+            lib = lib,
+            upgrade = TRUE,
+            ask = FALSE,
+            dependencies = dependencies
+          )
           cat("::endgroup::\n")
         }
 
