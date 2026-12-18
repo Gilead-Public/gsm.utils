@@ -3,11 +3,15 @@
 dependency types. Non-Gilead packages from pkg join that call unless they
 need different dependencies. The first call includes a deps:: reference
 for minimum versions of packages in either call (see .requirements_ref())
-if needed."><meta property="og:description" content="Non-Gilead dependencies are installed in one call that follows the indirect
+if needed. If the indirect types don't include Imports (where the
+minimum versions are listed), the deps:: reference gets its own call
+instead, which also installs the packages with minimum versions."><meta property="og:description" content="Non-Gilead dependencies are installed in one call that follows the indirect
 dependency types. Non-Gilead packages from pkg join that call unless they
 need different dependencies. The first call includes a deps:: reference
 for minimum versions of packages in either call (see .requirements_ref())
-if needed."><meta name="robots" content="noindex"></head><body>
+if needed. If the indirect types don't include Imports (where the
+minimum versions are listed), the deps:: reference gets its own call
+instead, which also installs the packages with minimum versions."><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -55,7 +59,9 @@ if needed."><meta name="robots" content="noindex"></head><body>
 dependency types. Non-Gilead packages from <code>pkg</code> join that call unless they
 need different <code>dependencies</code>. The first call includes a <code>deps::</code> reference
 for minimum versions of packages in either call (see <code><a href="dot-requirements_ref.html">.requirements_ref()</a></code>)
-if needed.</p>
+if needed. If the indirect types don't include <code>Imports</code> (where the
+minimum versions are listed), the <code>deps::</code> reference gets its own call
+instead, which also installs the packages with minimum versions.</p>
     </div>
 
     <div class="section level2">

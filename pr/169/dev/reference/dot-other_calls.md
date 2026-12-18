@@ -5,7 +5,9 @@ indirect dependency types. Non-Gilead packages from `pkg` join that call
 unless they need different `dependencies`. The first call includes a
 `deps::` reference for minimum versions of packages in either call (see
 [`.requirements_ref()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-requirements_ref.md))
-if needed.
+if needed. If the indirect types don't include `Imports` (where the
+minimum versions are listed), the `deps::` reference gets its own call
+instead, which also installs the packages with minimum versions.
 
 ## Usage
 
