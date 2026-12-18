@@ -20,6 +20,9 @@ reference:
   contents:
   - init_gsm_package
   - update_gsm_package
+- title: Dependency installation
+  contents:
+  - pkg
 - title: GitHub tooling
   contents:
   - add_actions
