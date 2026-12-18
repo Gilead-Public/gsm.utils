@@ -1,7 +1,10 @@
 # Record the Remotes of a DESCRIPTION
 
 Only `Remotes` for dependencies of `dep_types` count. Gilead references
-to local packages are ignored.
+to local packages are ignored. Gilead `Remotes` of roots (`is_local`)
+for other packages are held until a followed dependency reaches that
+package (see
+[`.release_pins()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-release_pins.md)).
 
 ## Usage
 

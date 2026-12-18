@@ -142,6 +142,9 @@ highest-ranked one wins:</p><ol><li><p>A pull request (<code>#123</code>) or spe
 ranks as <code>@dev</code> or <code>@main</code>. If references tie, <code>pkg()</code> picks one (the
 highest-numbered pull request, or the first reference found) and warns about
 the conflict.</p>
+<p><code>Remotes</code> of the local package (or of packages in <code>pkg</code>) also apply to Gilead
+packages that are only indirect dependencies, so you can pin any package in
+the tree.</p>
 <p>The local package is never installed from a remote reference. If a Gilead
 dependency needs the local package and it isn't installed (or is too old),
 the local copy is installed.</p>
