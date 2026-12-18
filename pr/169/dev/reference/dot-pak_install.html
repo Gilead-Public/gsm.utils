@@ -81,10 +81,13 @@ confirmation in the console before installing anything.</p></dd>
 
 <dt id="arg-dependencies">dependencies<a class="anchor" aria-label="anchor" href="#arg-dependencies"></a></dt>
 <dd><p>Dependency types to install for the local package or the
-packages in <code>pkg</code>. Accepts the same values as <code><a href="https://pak.r-lib.org/reference/pkg_install.html" class="external-link">pak::pkg_install()</a></code>: <code>NA</code>
-(hard dependencies), <code>TRUE</code> (hard dependencies plus <code>Suggests</code>), <code>FALSE</code>,
-or a character vector of dependency types. Defaults to <code>TRUE</code> when <code>pkg</code> is
-<code>NULL</code> and <code>NA</code> otherwise. Indirect dependencies are always hard
+packages in <code>pkg</code>. Accepts the same values as <code><a href="https://pak.r-lib.org/reference/pkg_install.html" class="external-link">pak::pkg_install()</a></code> (see
+<a href="https://pak.r-lib.org/reference/package-dependency-types.html" class="external-link">dependency types</a>):
+<code>NA</code> (hard dependencies), <code>TRUE</code> (hard dependencies plus <code>Suggests</code>),
+<code>FALSE</code>, a character vector of dependency types (such as
+<code>c("hard", "Config/Needs/website")</code>), or a list with <code>direct</code> and
+<code>indirect</code> dependency types. Defaults to <code>TRUE</code> when <code>pkg</code> is <code>NULL</code> and
+<code>NA</code> otherwise. Unless you use a list, indirect dependencies are hard
 dependencies.</p></dd>
 
 </dl></div>

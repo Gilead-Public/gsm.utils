@@ -53,6 +53,7 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-desc_deps.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-empty_candidates.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-empty_other_remotes.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-expand_dep_types.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-fetch_gilead_description.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-fetch_into_tree.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-find_issue_path.html</loc></url>
@@ -80,15 +81,18 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-need_gilead.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-need_packages.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-need_root.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-needs_refs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-normalize_default_refs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-order_gilead_installs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-other_calls.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-other_dep_refs.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pak_dependencies.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pak_install.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pak_plan.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_dep_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_description.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_description_text.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_needs_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_remote_refs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pkg-params.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-plan_installs.html</loc></url>

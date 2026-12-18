@@ -5,7 +5,7 @@ Collect the references requested by a root
 ## Usage
 
 ``` r
-.collect_root(state, root, dep_types)
+.collect_root(state, root, types)
 ```
 
 ## Arguments
@@ -18,10 +18,10 @@ Collect the references requested by a root
 
   (`list`) A single root.
 
-- dep_types:
+- types:
 
-  (`character`) Dependency types to follow for the roots, from
-  [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
+  (`character`) Dependency types to follow, such as `"Imports"` or
+  `"Config/Needs/website"`.
 
 ## Value
 

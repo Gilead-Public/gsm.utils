@@ -33,7 +33,8 @@ version below what the Gilead package requires).
 
 - dep_types:
 
-  (`character`) Dependency types to follow for the roots, from
+  (`list`) Dependency types to follow, with `direct` (for the roots) and
+  `indirect` (for their dependencies) elements, from
   [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
 
 - lib:
@@ -47,6 +48,7 @@ A list with `other_roots` (non-Gilead references from `pkg`), `deps`
 (non-Gilead dependency references), `min_versions` (minimum versions of
 non-Gilead packages; see
 [`.min_versions()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-min_versions.md)),
-`gilead` (Gilead packages in installation order), and `installs`
-(packages to install without dependencies, in installation order; see
-[`.install_rows()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_rows.md)).
+`gilead` (Gilead packages in installation order), `installs` (packages
+to install without dependencies, in installation order; see
+[`.install_rows()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_rows.md)),
+and `dep_types`.

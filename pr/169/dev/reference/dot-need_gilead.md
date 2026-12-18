@@ -6,7 +6,7 @@ versions.
 ## Usage
 
 ``` r
-.need_gilead(state, package, dep_types)
+.need_gilead(state, package, types)
 ```
 
 ## Arguments
@@ -19,10 +19,10 @@ versions.
 
   (`string`) A Gilead package.
 
-- dep_types:
+- types:
 
-  (`character`) Dependency types to follow for the roots, from
-  [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
+  (`character`) Dependency types to follow, such as `"Imports"` or
+  `"Config/Needs/website"`.
 
 ## Value
 

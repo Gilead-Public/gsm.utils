@@ -5,7 +5,7 @@ Select dependency rows of the given types
 ## Usage
 
 ``` r
-.dep_rows(desc, dep_types)
+.dep_rows(desc, types)
 ```
 
 ## Arguments
@@ -16,13 +16,13 @@ Select dependency rows of the given types
   [`.parse_description()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_description.md),
   or `NULL`.
 
-- dep_types:
+- types:
 
-  (`character`) Dependency types to follow for the roots, from
-  [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
+  (`character`) Dependency types to follow, such as `"Imports"` or
+  `"Config/Needs/website"`.
 
 ## Value
 
 The rows of `desc$deps` (see
 [`.parse_dep_field()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_dep_field.md))
-of `dep_types`.
+of `types`.

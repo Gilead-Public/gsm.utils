@@ -81,7 +81,8 @@ version below what the Gilead package requires).</p>
 
 
 <dt id="arg-dep-types">dep_types<a class="anchor" aria-label="anchor" href="#arg-dep-types"></a></dt>
-<dd><p>(<code>character</code>) Dependency types to follow for the roots, from
+<dd><p>(<code>list</code>) Dependency types to follow, with <code>direct</code> (for the
+roots) and <code>indirect</code> (for their dependencies) elements, from
 <code><a href="dot-resolve_dep_types.html">.resolve_dep_types()</a></code>.</p></dd>
 
 
@@ -95,8 +96,9 @@ entry of <code><a href="https://rdrr.io/r/base/libPaths.html" class="external-li
     <p>A list with <code>other_roots</code> (non-Gilead references from <code>pkg</code>),
 <code>deps</code> (non-Gilead dependency references), <code>min_versions</code> (minimum
 versions of non-Gilead packages; see <code><a href="dot-min_versions.html">.min_versions()</a></code>), <code>gilead</code> (Gilead
-packages in installation order), and <code>installs</code> (packages to install
-without dependencies, in installation order; see <code><a href="dot-install_rows.html">.install_rows()</a></code>).</p>
+packages in installation order), <code>installs</code> (packages to install
+without dependencies, in installation order; see <code><a href="dot-install_rows.html">.install_rows()</a></code>), and
+<code>dep_types</code>.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

@@ -1,15 +1,15 @@
 # Record the Remotes of a DESCRIPTION
 
-Only `Remotes` for dependencies of `dep_types` count. Gilead references
-to local packages are ignored. Gilead `Remotes` of roots (`is_local`)
-for other packages are held until a followed dependency reaches that
-package (see
+Only `Remotes` (and `Config/Needs/*` references) for dependencies of
+`types` count. Gilead references to local packages are ignored. Gilead
+`Remotes` of roots (`is_local`) for other packages are held until a
+followed dependency reaches that package (see
 [`.release_pins()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-release_pins.md)).
 
 ## Usage
 
 ``` r
-.add_remotes(state, desc, requested_by, dep_types, is_local)
+.add_remotes(state, desc, requested_by, types, is_local)
 ```
 
 ## Arguments
@@ -28,10 +28,10 @@ package (see
 
   (`string`) Label for who requested the references.
 
-- dep_types:
+- types:
 
-  (`character`) Dependency types to follow for the roots, from
-  [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
+  (`character`) Dependency types to follow, such as `"Imports"` or
+  `"Config/Needs/website"`.
 
 - is_local:
 

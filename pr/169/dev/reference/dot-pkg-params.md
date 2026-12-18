@@ -15,8 +15,14 @@ helpers
 
 - dep_types:
 
-  (`character`) Dependency types to follow for the roots, from
+  (`list`) Dependency types to follow, with `direct` (for the roots) and
+  `indirect` (for their dependencies) elements, from
   [`.resolve_dep_types()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.md).
+
+- types:
+
+  (`character`) Dependency types to follow, such as `"Imports"` or
+  `"Config/Needs/website"`.
 
 - tree:
 

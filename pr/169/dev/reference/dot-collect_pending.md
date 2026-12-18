@@ -1,7 +1,8 @@
 # Collect references from candidates until none are left to fetch
 
-Only hard `Remotes` count, except for packages requested in `pkg`, which
-use the requested dependency types (even if another reference wins).
+Only `Remotes` for indirect dependency types count, except for packages
+requested in `pkg`, which also use the direct dependency types (even if
+another reference wins).
 
 ## Usage
 
