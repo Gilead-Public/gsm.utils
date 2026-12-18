@@ -4,17 +4,17 @@
 \alias{.dep_rows}
 \title{Select dependency rows of the given types}
 \usage{
-.dep_rows(desc, dep_types)
+.dep_rows(desc, types)
 }
 \arguments{
 \item{desc}{(\code{list}) A parsed \code{DESCRIPTION} from \code{\link[=.parse_description]{.parse_description()}}, or
 \code{NULL}.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
-\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
+\item{types}{(\code{character}) Dependency types to follow, such as
+\code{"Imports"} or \code{"Config/Needs/website"}.}
 }
 \value{
-The rows of \code{desc$deps} (see \code{\link[=.parse_dep_field]{.parse_dep_field()}}) of \code{dep_types}.
+The rows of \code{desc$deps} (see \code{\link[=.parse_dep_field]{.parse_dep_field()}}) of \code{types}.
 }
 \description{
 Select dependency rows of the given types

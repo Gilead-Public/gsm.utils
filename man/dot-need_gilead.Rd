@@ -4,15 +4,15 @@
 \alias{.need_gilead}
 \title{Record the packages needed by a Gilead package}
 \usage{
-.need_gilead(state, package, dep_types)
+.need_gilead(state, package, types)
 }
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
 
 \item{package}{(\code{string}) A Gilead package.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
-\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
+\item{types}{(\code{character}) Dependency types to follow, such as
+\code{"Imports"} or \code{"Config/Needs/website"}.}
 }
 \value{
 \code{NULL}, invisibly; \code{state} is updated.

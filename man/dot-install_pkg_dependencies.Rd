@@ -21,13 +21,17 @@ always installed at their current commit.}
 confirmation in the console before installing anything.}
 
 \item{dependencies}{Dependency types to install for the local package or the
-packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}}: \code{NA}
-(hard dependencies), \code{TRUE} (hard dependencies plus \code{Suggests}), \code{FALSE},
-or a character vector of dependency types. Defaults to \code{TRUE} when \code{pkg} is
-\code{NULL} and \code{NA} otherwise. Indirect dependencies are always hard
+packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}} (see
+\href{https://pak.r-lib.org/reference/package-dependency-types.html}{dependency types}):
+\code{NA} (hard dependencies), \code{TRUE} (hard dependencies plus \code{Suggests}),
+\code{FALSE}, a character vector of dependency types (such as
+\code{c("hard", "Config/Needs/website")}), or a list with \code{direct} and
+\code{indirect} dependency types. Defaults to \code{TRUE} when \code{pkg} is \code{NULL} and
+\code{NA} otherwise. Unless you use a list, indirect dependencies are hard
 dependencies.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
+\item{dep_types}{(\code{list}) Dependency types to follow, with \code{direct} (for the
+roots) and \code{indirect} (for their dependencies) elements, from
 \code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
 }
 \value{

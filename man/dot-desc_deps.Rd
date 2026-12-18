@@ -4,14 +4,14 @@
 \alias{.desc_deps}
 \title{List dependencies of the given types}
 \usage{
-.desc_deps(desc, dep_types)
+.desc_deps(desc, types)
 }
 \arguments{
 \item{desc}{(\code{list}) A parsed \code{DESCRIPTION} from \code{\link[=.parse_description]{.parse_description()}}, or
 \code{NULL}.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
-\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
+\item{types}{(\code{character}) Dependency types to follow, such as
+\code{"Imports"} or \code{"Config/Needs/website"}.}
 }
 \value{
 A character vector of package names.

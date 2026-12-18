@@ -9,7 +9,8 @@
 \arguments{
 \item{roots}{(\code{list}) Roots from \code{\link[=.local_root]{.local_root()}} or \code{\link[=.build_pkg_roots]{.build_pkg_roots()}}.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
+\item{dep_types}{(\code{list}) Dependency types to follow, with \code{direct} (for the
+roots) and \code{indirect} (for their dependencies) elements, from
 \code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
 }
 \value{

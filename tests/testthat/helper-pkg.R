@@ -2,7 +2,8 @@ desc_text <- function(
   package,
   imports = NULL,
   suggests = NULL,
-  remotes = NULL
+  remotes = NULL,
+  fields = NULL
 ) {
   fields <- c(
     paste0("Package: ", package),
@@ -10,7 +11,8 @@ desc_text <- function(
     if (length(suggests)) {
       paste0("Suggests: ", paste(suggests, collapse = ", "))
     },
-    if (length(remotes)) paste0("Remotes: ", paste(remotes, collapse = ", "))
+    if (length(remotes)) paste0("Remotes: ", paste(remotes, collapse = ", ")),
+    if (length(fields)) paste0(names(fields), ": ", fields)
   )
   paste(fields, collapse = "\n")
 }

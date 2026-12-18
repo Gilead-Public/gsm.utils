@@ -13,7 +13,8 @@
 \code{NULL}, invisibly; \code{state} is updated.
 }
 \description{
-Only hard \code{Remotes} count, except for packages requested in \code{pkg}, which use
-the requested dependency types (even if another reference wins).
+Only \code{Remotes} for indirect dependency types count, except for packages
+requested in \code{pkg}, which also use the direct dependency types (even if
+another reference wins).
 }
 \keyword{internal}

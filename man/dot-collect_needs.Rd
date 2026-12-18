@@ -12,7 +12,8 @@
 \item{descs}{(\code{list}) Parsed \code{DESCRIPTION}s of winning references, named by
 package.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
+\item{dep_types}{(\code{list}) Dependency types to follow, with \code{direct} (for the
+roots) and \code{indirect} (for their dependencies) elements, from
 \code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
 }
 \value{

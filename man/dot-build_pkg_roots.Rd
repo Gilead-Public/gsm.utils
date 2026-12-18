@@ -4,20 +4,24 @@
 \alias{.build_pkg_roots}
 \title{Build roots for requested packages}
 \usage{
-.build_pkg_roots(pkg)
+.build_pkg_roots(pkg, dep_types)
 }
 \arguments{
 \item{pkg}{(\code{character}) Package references to install, using the same syntax
 as \code{\link[pak:pkg_install]{pak::pkg_install()}}. If \code{NULL} (default), installs the development
 dependencies of the local package at \code{root}, like
 \code{\link[pak:local_install_dev_deps]{pak::local_install_dev_deps()}}.}
+
+\item{dep_types}{(\code{list}) Dependency types to follow, with \code{direct} (for the
+roots) and \code{indirect} (for their dependencies) elements, from
+\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
 }
 \value{
 A list of roots with \code{kind} \code{"local"}, \code{"gilead"}, or \code{"other"}.
 }
 \description{
-\verb{local::} packages only count as \code{"local"} roots if their \code{Remotes} include
-a Gilead reference; otherwise they're \code{"other"} roots, like non-Gilead
-packages.
+\verb{local::} packages only count as \code{"local"} roots if their \code{Remotes} (or
+\verb{Config/Needs/*} references of the requested \code{dep_types}) include a Gilead
+reference; otherwise they're \code{"other"} roots, like non-Gilead packages.
 }
 \keyword{internal}

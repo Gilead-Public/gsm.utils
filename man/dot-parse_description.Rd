@@ -11,8 +11,9 @@
 }
 \value{
 A list with \code{package}, \code{deps} (a data frame with \code{package}, \code{type},
-and \code{version} columns; see \code{\link[=.parse_dep_field]{.parse_dep_field()}}), and \code{remotes} (a
-character vector).
+and \code{version} columns; see \code{\link[=.parse_dep_field]{.parse_dep_field()}}), \code{remotes} (a character
+vector), and \code{needs} (references in \verb{Config/Needs/*} fields; see
+\code{\link[=.parse_needs_field]{.parse_needs_field()}}).
 }
 \description{
 Parse DESCRIPTION contents

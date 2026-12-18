@@ -153,14 +153,51 @@ test_that(".parse_description_text() extracts deps and remotes (#165)", {
 })
 
 test_that(".resolve_dep_types() mirrors pak's dependencies argument (#165)", {
-  expect_equal(.resolve_dep_types(NA), .hard_dep_types)
-  expect_equal(.resolve_dep_types(TRUE), c(.hard_dep_types, "Suggests"))
-  expect_equal(.resolve_dep_types(FALSE), character())
-  expect_equal(.resolve_dep_types("Imports"), "Imports")
+  hard <- .hard_dep_types
+  expect_equal(.resolve_dep_types(NA), list(direct = hard, indirect = hard))
   expect_equal(
-    .resolve_dep_types("soft"),
-    c(.hard_dep_types, "Suggests", "Enhances")
+    .resolve_dep_types(TRUE),
+    list(direct = c(hard, "Suggests"), indirect = hard)
   )
+  expect_equal(
+    .resolve_dep_types(FALSE),
+    list(direct = character(), indirect = character())
+  )
+  expect_equal(
+    .resolve_dep_types("Imports"),
+    list(direct = "Imports", indirect = hard)
+  )
+  expect_equal(
+    .resolve_dep_types(c("hard", "Config/Needs/website")),
+    list(direct = c(hard, "Config/Needs/website"), indirect = hard)
+  )
+  expect_equal(
+    .resolve_dep_types(list(direct = "soft", indirect = "Suggests")),
+    list(direct = c(hard, "Suggests", "Enhances"), indirect = "Suggests")
+  )
+  expect_error(
+    .resolve_dep_types(list(direct = "hard")),
+    class = "gsm.utils-error-pkg_dependencies"
+  )
+})
+
+test_that(".parse_description_text() parses Config/Needs fields (#165)", {
+  desc <- .parse_description_text(paste(
+    "Package: a",
+    "Imports: cli",
+    "Config/Needs/website: r-lib/pkgdown, glue,",
+    "    url::https://example.com/get?id=1",
+    sep = "\n"
+  ))
+  website <- "Config/Needs/website"
+  expect_equal(
+    .desc_deps(desc, website),
+    c("pkgdown", "glue", "url::https://example.com/get?id=1")
+  )
+  expect_equal(.desc_deps(desc, .hard_dep_types), "cli")
+  expect_equal(.needs_refs(desc, website), "r-lib/pkgdown")
+  expect_length(.needs_refs(desc, .hard_dep_types), 0)
+  expect_length(.parse_description_text("Package: b")$needs$ref, 0)
 })
 
 test_that(".choose_gilead_winner() prefers higher tiers without warning (#165)", {
@@ -572,6 +609,89 @@ test_that("pkg() local mode respects dependencies for Remotes (#165)", {
   )
   expect_equal(nrow(result), 0)
   expect_length(pak_calls$calls, 0)
+})
+
+test_that("pkg() follows Config/Needs fields when requested (#165)", {
+  dir <- local_pkg_dir(desc_text(
+    "gsm.local",
+    imports = "cli",
+    fields = c(
+      "Config/Needs/website" = "Gilead-Public/gsm.kri@dev, r-lib/pkgdown, glue"
+    )
+  ))
+  local_dependencies_fixture()
+  core <- "Gilead-Public/gsm.core@dev"
+  kri <- "Gilead-Public/gsm.kri@dev"
+
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(root = dir, ask = FALSE))
+  expect_equal(nrow(result), 0)
+  expect_equal(purrr::map(pak_calls$calls, "pkg"), list("cli"))
+
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(
+    root = dir,
+    dependencies = c("hard", "Config/Needs/website"),
+    ask = FALSE
+  ))
+  expect_equal(result$package, c("gsm.core", "gsm.kri"))
+  calls <- pak_calls$calls
+  expect_setequal(calls[[1]]$pkg, c("cli", "r-lib/pkgdown", "glue", "rlang"))
+  expect_identical(calls[[1]]$dependencies, NA)
+  expect_equal(purrr::map(calls[-1], "pkg"), list(core, kri))
+})
+
+test_that("pkg() treats local:: requests with Gilead Config/Needs as Gilead (#165)", {
+  dir <- local_pkg_dir(desc_text(
+    "gsm.web",
+    fields = c("Config/Needs/website" = "Gilead-Public/gsm.core@dev")
+  ))
+  local_dependencies_fixture()
+  ref <- paste0("local::", dir)
+
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(ref, ask = FALSE))
+  expect_equal(nrow(result), 0)
+  expect_equal(purrr::map(pak_calls$calls, "pkg"), list(ref))
+
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(
+    ref,
+    dependencies = c("hard", "Config/Needs/website"),
+    ask = FALSE
+  ))
+  expect_equal(result$package, "gsm.core")
+  expect_equal(
+    purrr::map(pak_calls$calls, "pkg"),
+    list("rlang", "Gilead-Public/gsm.core@dev", ref)
+  )
+})
+
+test_that("pkg() follows indirect dependency types (#165)", {
+  local_dependencies_fixture()
+  core <- "Gilead-Public/gsm.core@dev"
+  kri <- "Gilead-Public/gsm.kri@dev"
+
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(
+    kri,
+    dependencies = list(direct = "hard", indirect = "all"),
+    ask = FALSE
+  ))
+  expect_setequal(result$package, c("gsm.mapping", "gsm.core", "gsm.kri"))
+  calls <- pak_calls$calls
+  expect_setequal(calls[[1]]$pkg, c("rlang", "r-lib/testthat"))
+  all_types <- c(.hard_dep_types, "Suggests", "Enhances")
+  expect_equal(
+    calls[[1]]$dependencies,
+    list(direct = all_types, indirect = all_types)
+  )
+
+  pak_calls <- local_fake_pak()
+  suppressMessages(pkg(c(core, "glue"), dependencies = FALSE, ask = FALSE))
+  calls <- pak_calls$calls
+  expect_equal(purrr::map(calls, "pkg"), list("glue", core))
+  expect_false(calls[[1]]$dependencies)
 })
 
 test_that("pkg() installs the local package only if a dependency needs it (#165)", {

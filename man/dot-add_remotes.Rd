@@ -4,7 +4,7 @@
 \alias{.add_remotes}
 \title{Record the Remotes of a DESCRIPTION}
 \usage{
-.add_remotes(state, desc, requested_by, dep_types, is_local)
+.add_remotes(state, desc, requested_by, types, is_local)
 }
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
@@ -14,8 +14,8 @@
 
 \item{requested_by}{(\code{string}) Label for who requested the references.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
-\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
+\item{types}{(\code{character}) Dependency types to follow, such as
+\code{"Imports"} or \code{"Config/Needs/website"}.}
 
 \item{is_local}{(\code{logical}) Whether the references were requested by the
 local package, by \code{pkg} itself, or by a package in \code{pkg}.}
@@ -24,9 +24,9 @@ local package, by \code{pkg} itself, or by a package in \code{pkg}.}
 \code{NULL}, invisibly; \code{state} is updated.
 }
 \description{
-Only \code{Remotes} for dependencies of \code{dep_types} count. Gilead references to
-local packages are ignored. Gilead \code{Remotes} of roots (\code{is_local}) for other
-packages are held until a followed dependency reaches that package (see
-\code{\link[=.release_pins]{.release_pins()}}).
+Only \code{Remotes} (and \verb{Config/Needs/*} references) for dependencies of \code{types}
+count. Gilead references to local packages are ignored. Gilead \code{Remotes} of
+roots (\code{is_local}) for other packages are held until a followed dependency
+reaches that package (see \code{\link[=.release_pins]{.release_pins()}}).
 }
 \keyword{internal}

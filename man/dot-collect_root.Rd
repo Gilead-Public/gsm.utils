@@ -4,15 +4,15 @@
 \alias{.collect_root}
 \title{Collect the references requested by a root}
 \usage{
-.collect_root(state, root, dep_types)
+.collect_root(state, root, types)
 }
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
 
 \item{root}{(\code{list}) A single root.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
-\code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
+\item{types}{(\code{character}) Dependency types to follow, such as
+\code{"Imports"} or \code{"Config/Needs/website"}.}
 }
 \value{
 \code{NULL}, invisibly; \code{state} is updated.

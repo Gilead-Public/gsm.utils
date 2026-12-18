@@ -61,10 +61,14 @@
 #' @param ask (`boolean`) Whether to list what will be installed and ask for
 #'   confirmation in the console before installing anything.
 #' @param dependencies Dependency types to install for the local package or the
-#'   packages in `pkg`. Accepts the same values as [pak::pkg_install()]: `NA`
-#'   (hard dependencies), `TRUE` (hard dependencies plus `Suggests`), `FALSE`,
-#'   or a character vector of dependency types. Defaults to `TRUE` when `pkg` is
-#'   `NULL` and `NA` otherwise. Indirect dependencies are always hard
+#'   packages in `pkg`. Accepts the same values as [pak::pkg_install()] (see
+#'   [dependency
+#'   types](https://pak.r-lib.org/reference/package-dependency-types.html)):
+#'   `NA` (hard dependencies), `TRUE` (hard dependencies plus `Suggests`),
+#'   `FALSE`, a character vector of dependency types (such as
+#'   `c("hard", "Config/Needs/website")`), or a list with `direct` and
+#'   `indirect` dependency types. Defaults to `TRUE` when `pkg` is `NULL` and
+#'   `NA` otherwise. Unless you use a list, indirect dependencies are hard
 #'   dependencies.
 #' @param root (`string`) Path to the local package. Only used when `pkg` is
 #'   `NULL`. Default is `"."`.
@@ -98,7 +102,11 @@ pkg <- function(
   upgrade <- upgrade %||% local_mode
   dependencies <- dependencies %||% if (local_mode) TRUE else NA
   dep_types <- .resolve_dep_types(dependencies)
-  roots <- if (local_mode) list(.local_root(root)) else .build_pkg_roots(pkg)
+  roots <- if (local_mode) {
+    list(.local_root(root))
+  } else {
+    .build_pkg_roots(pkg, dep_types)
+  }
 
   installed <- .install_pkg_dependencies(
     roots,
@@ -115,8 +123,11 @@ pkg <- function(
 #' Shared parameters for `pkg()` helpers
 #'
 #' @param roots (`list`) Roots from [.local_root()] or [.build_pkg_roots()].
-#' @param dep_types (`character`) Dependency types to follow for the roots, from
+#' @param dep_types (`list`) Dependency types to follow, with `direct` (for the
+#'   roots) and `indirect` (for their dependencies) elements, from
 #'   [.resolve_dep_types()].
+#' @param types (`character`) Dependency types to follow, such as
+#'   `"Imports"` or `"Config/Needs/website"`.
 #' @param tree (`list`) Collected references from [.collect_gilead_tree()].
 #' @param resolved (`data.frame`) Winning references from
 #'   [.resolve_gilead_winners()].
@@ -398,18 +409,49 @@ NULL
 #'
 #' @param dcf (`matrix`) A matrix as returned by [read.dcf()].
 #' @returns A list with `package`, `deps` (a data frame with `package`, `type`,
-#'   and `version` columns; see [.parse_dep_field()]), and `remotes` (a
-#'   character vector).
+#'   and `version` columns; see [.parse_dep_field()]), `remotes` (a character
+#'   vector), and `needs` (references in `Config/Needs/*` fields; see
+#'   [.parse_needs_field()]).
 #' @keywords internal
 .parse_description <- function(dcf) {
   dep_types <- c(.hard_dep_types, "Suggests", "Enhances")
   deps <- purrr::map(dep_types, function(type) {
     .parse_dep_field(.dcf_field(dcf, type), type)
   })
+  needs_types <- grep("^Config/Needs/", colnames(dcf), value = TRUE)
+  needs <- .bind_or_empty(
+    purrr::map(needs_types, function(type) {
+      .parse_needs_field(.dcf_field(dcf, type), type)
+    }),
+    .parse_needs_field(NA, character())
+  )
   list(
     package = unname(.dcf_field(dcf, "Package")),
-    deps = do.call(rbind, deps),
-    remotes = .split_dep_field(.dcf_field(dcf, "Remotes"))
+    deps = rbind(do.call(rbind, deps), needs[names(deps[[1]])]),
+    remotes = .split_dep_field(.dcf_field(dcf, "Remotes")),
+    needs = needs
+  )
+}
+
+#' Parse a `Config/Needs/*` field
+#'
+#' These fields list package references, which pak follows only when their
+#' type is requested in `dependencies`.
+#'
+#' @inheritParams .parse_dep_field
+#' @returns A data frame with the columns of [.parse_dep_field()] plus `ref`
+#'   (the reference). `package` is the reference itself if the package name
+#'   can't be found.
+#' @keywords internal
+.parse_needs_field <- function(x, type) {
+  refs <- .split_dep_field(x)
+  package <- .parse_remote_refs(refs)$package
+  data.frame(
+    package = ifelse(is.na(package), refs, package),
+    type = rep(type, length(refs)),
+    version = rep(NA_character_, length(refs)),
+    ref = refs,
+    stringsAsFactors = FALSE
   )
 }
 
@@ -476,42 +518,80 @@ NULL
 #' @inheritParams .pkg-params
 #' @returns A character vector of package names.
 #' @keywords internal
-.desc_deps <- function(desc, dep_types) {
-  unique(.dep_rows(desc, dep_types)$package)
+.desc_deps <- function(desc, types) {
+  unique(.dep_rows(desc, types)$package)
 }
 
 #' Select dependency rows of the given types
 #'
 #' @inheritParams .pkg-params
-#' @returns The rows of `desc$deps` (see [.parse_dep_field()]) of `dep_types`.
+#' @returns The rows of `desc$deps` (see [.parse_dep_field()]) of `types`.
 #' @keywords internal
-.dep_rows <- function(desc, dep_types) {
+.dep_rows <- function(desc, types) {
   if (is.null(desc)) {
     return(.parse_dep_field(NA, character()))
   }
-  desc$deps[desc$deps$type %in% dep_types, , drop = FALSE]
+  desc$deps[desc$deps$type %in% types, , drop = FALSE]
+}
+
+#' List package references from `Config/Needs/*` fields
+#'
+#' @inheritParams .pkg-params
+#' @returns A character vector of references of `types` that are more than a
+#'   package name (such as `r-lib/pkgdown`).
+#' @keywords internal
+.needs_refs <- function(desc, types) {
+  needs <- desc$needs
+  needs$ref[needs$type %in% types & needs$ref != needs$package]
 }
 
 #' Convert pak's `dependencies` argument to dependency types
 #'
+#' Mirrors pak's interpretation (see
+#' <https://pak.r-lib.org/reference/package-dependency-types.html>).
+#'
 #' @inheritParams pkg
-#' @returns A character vector of dependency types.
+#' @returns A list with `direct` and `indirect` dependency types (character
+#'   vectors).
 #' @keywords internal
 .resolve_dep_types <- function(dependencies) {
-  if (isTRUE(dependencies)) {
-    return(c(.hard_dep_types, "Suggests"))
+  types <- if (isTRUE(dependencies)) {
+    list(c(.hard_dep_types, "Suggests"), .hard_dep_types)
+  } else if (isFALSE(dependencies)) {
+    list(character(), character())
+  } else if (is.list(dependencies)) {
+    if (!identical(names(dependencies), c("direct", "indirect"))) {
+      cli::cli_abort(
+        "A list {.arg dependencies} must have names {.val direct} and
+        {.val indirect}.",
+        class = "gsm.utils-error-pkg_dependencies"
+      )
+    }
+    dependencies
+  } else if (length(dependencies) == 1 && is.na(dependencies)) {
+    list(.hard_dep_types, .hard_dep_types)
+  } else {
+    list(dependencies, .hard_dep_types)
   }
-  if (isFALSE(dependencies)) {
-    return(character())
-  }
-  if (length(dependencies) == 1 && is.na(dependencies)) {
-    return(.hard_dep_types)
-  }
-  dependencies <- as.character(dependencies)
+  purrr::set_names(
+    purrr::map(types, .expand_dep_types),
+    c("direct", "indirect")
+  )
+}
+
+#' Expand dependency type shortcuts
+#'
+#' @param x (`character`) Dependency types, possibly including `"hard"`,
+#'   `"soft"`, or `"all"`.
+#' @returns A character vector of dependency types.
+#' @keywords internal
+.expand_dep_types <- function(x) {
+  x <- as.character(x)
+  shortcuts <- c("hard", "soft", "all")
   unique(c(
-    dependencies[!dependencies %in% c("hard", "soft", "all")],
-    if (any(dependencies %in% c("hard", "soft", "all"))) .hard_dep_types,
-    if (any(dependencies %in% c("soft", "all"))) c("Suggests", "Enhances")
+    if (any(x %in% shortcuts)) .hard_dep_types,
+    if (any(x %in% c("soft", "all"))) c("Suggests", "Enhances"),
+    x[!x %in% shortcuts]
   ))
 }
 
@@ -551,18 +631,23 @@ NULL
 
 #' Build roots for requested packages
 #'
-#' `local::` packages only count as `"local"` roots if their `Remotes` include
-#' a Gilead reference; otherwise they're `"other"` roots, like non-Gilead
-#' packages.
+#' `local::` packages only count as `"local"` roots if their `Remotes` (or
+#' `Config/Needs/*` references of the requested `dep_types`) include a Gilead
+#' reference; otherwise they're `"other"` roots, like non-Gilead packages.
 #'
 #' @inheritParams pkg
+#' @inheritParams .pkg-params
 #' @returns A list of roots with `kind` `"local"`, `"gilead"`, or `"other"`.
 #' @keywords internal
-.build_pkg_roots <- function(pkg) {
+.build_pkg_roots <- function(pkg, dep_types) {
   purrr::map(pkg, function(ref) {
     if (startsWith(ref, "local::")) {
       root <- .local_root(sub("^local::", "", ref), install_ref = ref)
-      if (any(.parse_remote_refs(root$desc$remotes)$gilead)) {
+      refs <- c(
+        root$desc$remotes,
+        .needs_refs(root$desc, dep_types$direct)
+      )
+      if (any(.parse_remote_refs(refs)$gilead)) {
         return(root)
       }
       return(list(kind = "other", package = root$package, install_ref = ref))
@@ -706,7 +791,7 @@ NULL
   )
   state$reached <- character()
   for (root in roots) {
-    .collect_root(state, root, dep_types)
+    .collect_root(state, root, dep_types$direct)
   }
   .collect_pending(state)
 
@@ -726,21 +811,22 @@ NULL
 #' @param root (`list`) A single root.
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.collect_root <- function(state, root, dep_types) {
+.collect_root <- function(state, root, types) {
   if (root$kind == "local") {
-    .add_remotes(state, root$desc, root$label, dep_types, TRUE)
+    .add_remotes(state, root$desc, root$label, types, TRUE)
   } else if (root$kind == "gilead") {
     .add_candidates(state, root$ref, root$label, TRUE)
     desc <- .fetch_into_tree(state, root$ref)
-    .add_remotes(state, desc, root$ref$ref, dep_types, TRUE)
+    .add_remotes(state, desc, root$ref$ref, types, TRUE)
   }
   invisible()
 }
 
 #' Collect references from candidates until none are left to fetch
 #'
-#' Only hard `Remotes` count, except for packages requested in `pkg`, which use
-#' the requested dependency types (even if another reference wins).
+#' Only `Remotes` for indirect dependency types count, except for packages
+#' requested in `pkg`, which also use the direct dependency types (even if
+#' another reference wins).
 #'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
@@ -757,12 +843,11 @@ NULL
     for (key in pending) {
       ref <- state$candidates[match(key, state$candidates$ref), , drop = FALSE]
       desc <- .fetch_into_tree(state, ref)
-      dep_types <- if (ref$package %in% state$gilead_roots) {
-        union(.hard_dep_types, state$dep_types)
-      } else {
-        .hard_dep_types
+      types <- state$dep_types$indirect
+      if (ref$package %in% state$gilead_roots) {
+        types <- union(types, state$dep_types$direct)
       }
-      .add_remotes(state, desc, key, dep_types, FALSE)
+      .add_remotes(state, desc, key, types, FALSE)
     }
   }
 }
@@ -792,18 +877,18 @@ NULL
 
 #' Record the Remotes of a DESCRIPTION
 #'
-#' Only `Remotes` for dependencies of `dep_types` count. Gilead references to
-#' local packages are ignored. Gilead `Remotes` of roots (`is_local`) for other
-#' packages are held until a followed dependency reaches that package (see
-#' [.release_pins()]).
+#' Only `Remotes` (and `Config/Needs/*` references) for dependencies of `types`
+#' count. Gilead references to local packages are ignored. Gilead `Remotes` of
+#' roots (`is_local`) for other packages are held until a followed dependency
+#' reaches that package (see [.release_pins()]).
 #'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.add_remotes <- function(state, desc, requested_by, dep_types, is_local) {
-  refs <- .parse_remote_refs(desc$remotes %||% character())
+.add_remotes <- function(state, desc, requested_by, types, is_local) {
+  refs <- .parse_remote_refs(c(desc$remotes, .needs_refs(desc, types)))
   refs <- refs[!is.na(refs$package), , drop = FALSE]
-  deps <- .desc_deps(desc, dep_types)
+  deps <- .desc_deps(desc, types)
   is_dep <- refs$package %in% deps
   gilead <- refs$gilead & !refs$package %in% state$local_pkgs
   if (is_local) {
@@ -1127,8 +1212,9 @@ NULL
 #' @returns A list with `other_roots` (non-Gilead references from `pkg`),
 #'   `deps` (non-Gilead dependency references), `min_versions` (minimum
 #'   versions of non-Gilead packages; see [.min_versions()]), `gilead` (Gilead
-#'   packages in installation order), and `installs` (packages to install
-#'   without dependencies, in installation order; see [.install_rows()]).
+#'   packages in installation order), `installs` (packages to install
+#'   without dependencies, in installation order; see [.install_rows()]), and
+#'   `dep_types`.
 #' @keywords internal
 .plan_installs <- function(roots, tree, resolved, dep_types, lib) {
   descs <- purrr::map(
@@ -1166,7 +1252,8 @@ NULL
     ),
     min_versions = needs$min_versions,
     gilead = installs$package[installs$kind == "gilead"],
-    installs = installs
+    installs = installs,
+    dep_types = dep_types
   )
 }
 
@@ -1191,12 +1278,12 @@ NULL
   state$needed_by <- list()
 
   for (root in roots) {
-    .need_root(state, root, dep_types)
+    .need_root(state, root, dep_types$direct)
   }
   while (length(state$queue)) {
     package <- state$queue[[1]]
     state$queue <- state$queue[-1]
-    .need_gilead(state, package, .hard_dep_types)
+    .need_gilead(state, package, dep_types$indirect)
   }
   list(
     gilead = state$gilead,
@@ -1212,12 +1299,12 @@ NULL
 #' @inheritParams .collect_root
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.need_root <- function(state, root, dep_types) {
+.need_root <- function(state, root, types) {
   if (root$kind == "local") {
-    .need_packages(state, .dep_rows(root$desc, dep_types))
+    .need_packages(state, .dep_rows(root$desc, types))
   } else if (root$kind == "gilead") {
     state$gilead <- union(state$gilead, root$package)
-    .need_gilead(state, root$package, dep_types)
+    .need_gilead(state, root$package, types)
   }
   invisible()
 }
@@ -1231,9 +1318,9 @@ NULL
 #' @param package (`string`) A Gilead package.
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.need_gilead <- function(state, package, dep_types) {
+.need_gilead <- function(state, package, types) {
   desc <- state$descs[[package]]
-  .need_packages(state, .dep_rows(desc, dep_types))
+  .need_packages(state, .dep_rows(desc, types))
   hard <- .dep_rows(desc, .hard_dep_types)
   hard <- hard[hard$package %in% state$local_pkgs, , drop = FALSE]
   state$local_versions <- rbind(state$local_versions, hard)
@@ -1552,11 +1639,11 @@ readline <- NULL
 
 #' Plan pak calls for non-Gilead packages
 #'
-#' Non-Gilead dependencies are installed in one call. Non-Gilead packages from
-#' `pkg` join that call unless they need different `dependencies`. The first
-#' call includes a `deps::` reference for minimum versions of packages in
-#' either call (see [.requirements_ref()]) if needed, since it follows hard
-#' dependencies.
+#' Non-Gilead dependencies are installed in one call that follows the indirect
+#' dependency types. Non-Gilead packages from `pkg` join that call unless they
+#' need different `dependencies`. The first call includes a `deps::` reference
+#' for minimum versions of packages in either call (see [.requirements_ref()])
+#' if needed.
 #'
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
@@ -1565,15 +1652,35 @@ readline <- NULL
 #' @returns A list of calls, each a list with `pkg` and `dependencies`.
 #' @keywords internal
 .other_calls <- function(plan, dependencies, dir) {
-  same_deps <- identical(dependencies, NA)
+  indirect <- plan$dep_types$indirect
+  same_deps <- setequal(plan$dep_types$direct, indirect)
   first <- c(if (same_deps) plan$other_roots, plan$deps)
   second <- if (!same_deps) plan$other_roots
   requirements <- .requirements_ref(c(first, second), plan$min_versions, dir)
   calls <- list(
-    list(pkg = c(first, requirements), dependencies = NA),
+    list(
+      pkg = c(first, requirements),
+      dependencies = .pak_dependencies(indirect)
+    ),
     list(pkg = second, dependencies = dependencies)
   )
   purrr::keep(calls, function(call) length(call$pkg) > 0)
+}
+
+#' Build pak's `dependencies` argument for dependencies
+#'
+#' @inheritParams .pkg-params
+#' @returns `NA` for hard dependencies, `FALSE` for none, and otherwise a list
+#'   that follows `types` for the packages and their dependencies.
+#' @keywords internal
+.pak_dependencies <- function(types) {
+  if (setequal(types, .hard_dep_types)) {
+    return(NA)
+  }
+  if (!length(types)) {
+    return(FALSE)
+  }
+  list(direct = types, indirect = types)
 }
 
 #' Find the packages pak would install or update

@@ -14,7 +14,8 @@
 \item{resolved}{(\code{data.frame}) Winning references from
 \code{\link[=.resolve_gilead_winners]{.resolve_gilead_winners()}}.}
 
-\item{dep_types}{(\code{character}) Dependency types to follow for the roots, from
+\item{dep_types}{(\code{list}) Dependency types to follow, with \code{direct} (for the
+roots) and \code{indirect} (for their dependencies) elements, from
 \code{\link[=.resolve_dep_types]{.resolve_dep_types()}}.}
 
 \item{lib}{(\code{string}) Library to install packages into. Defaults to the first
@@ -24,8 +25,9 @@ entry of \code{\link[=.libPaths]{.libPaths()}}.}
 A list with \code{other_roots} (non-Gilead references from \code{pkg}),
 \code{deps} (non-Gilead dependency references), \code{min_versions} (minimum
 versions of non-Gilead packages; see \code{\link[=.min_versions]{.min_versions()}}), \code{gilead} (Gilead
-packages in installation order), and \code{installs} (packages to install
-without dependencies, in installation order; see \code{\link[=.install_rows]{.install_rows()}}).
+packages in installation order), \code{installs} (packages to install
+without dependencies, in installation order; see \code{\link[=.install_rows]{.install_rows()}}), and
+\code{dep_types}.
 }
 \description{
 Local packages are never installed from a remote reference. When \code{pkg} is

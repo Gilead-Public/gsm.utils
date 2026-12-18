@@ -10,10 +10,13 @@
 \item{plan}{(\code{list}) An installation plan from \code{\link[=.plan_installs]{.plan_installs()}}.}
 
 \item{dependencies}{Dependency types to install for the local package or the
-packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}}: \code{NA}
-(hard dependencies), \code{TRUE} (hard dependencies plus \code{Suggests}), \code{FALSE},
-or a character vector of dependency types. Defaults to \code{TRUE} when \code{pkg} is
-\code{NULL} and \code{NA} otherwise. Indirect dependencies are always hard
+packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}} (see
+\href{https://pak.r-lib.org/reference/package-dependency-types.html}{dependency types}):
+\code{NA} (hard dependencies), \code{TRUE} (hard dependencies plus \code{Suggests}),
+\code{FALSE}, a character vector of dependency types (such as
+\code{c("hard", "Config/Needs/website")}), or a list with \code{direct} and
+\code{indirect} dependency types. Defaults to \code{TRUE} when \code{pkg} is \code{NULL} and
+\code{NA} otherwise. Unless you use a list, indirect dependencies are hard
 dependencies.}
 
 \item{dir}{(\code{string}) Directory for the \code{DESCRIPTION} file of
@@ -23,10 +26,10 @@ dependencies.}
 A list of calls, each a list with \code{pkg} and \code{dependencies}.
 }
 \description{
-Non-Gilead dependencies are installed in one call. Non-Gilead packages from
-\code{pkg} join that call unless they need different \code{dependencies}. The first
-call includes a \verb{deps::} reference for minimum versions of packages in
-either call (see \code{\link[=.requirements_ref]{.requirements_ref()}}) if needed, since it follows hard
-dependencies.
+Non-Gilead dependencies are installed in one call that follows the indirect
+dependency types. Non-Gilead packages from \code{pkg} join that call unless they
+need different \code{dependencies}. The first call includes a \verb{deps::} reference
+for minimum versions of packages in either call (see \code{\link[=.requirements_ref]{.requirements_ref()}})
+if needed.
 }
 \keyword{internal}
