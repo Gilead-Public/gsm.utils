@@ -7,6 +7,11 @@
 - [`update_gsm_package()`](https://gilead-public.github.io/gsm.utils/dev/reference/update_gsm_package.md)
   : Update GSM package with global issue templates and GH actions
 
+## Dependency installation
+
+- [`pkg()`](https://gilead-public.github.io/gsm.utils/dev/reference/pkg.md)
+  : Install packages with Gilead-aware dependency resolution
+
 ## GitHub tooling
 
 - [`add_actions()`](https://gilead-public.github.io/gsm.utils/dev/reference/add_actions.md)

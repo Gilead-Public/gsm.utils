@@ -69,7 +69,7 @@ title: "My First Example"
 author: "[your.package] Example"
 description: "<<Fill in Example description here>>"
 index: 1
-date: "December 02, 2026 21:56:22 UTC"
+date: "December 18, 2026 19:12:42 UTC"
 output: html_document
 ---
 ```

@@ -1,5 +1,15 @@
 # Changelog
 
+## gsm.utils (development version)
+
+- [`pkg()`](https://gilead-public.github.io/gsm.utils/dev/reference/pkg.md)
+  is a new drop-in replacement for
+  [`pak::pak()`](https://pak.r-lib.org/reference/pak.html) that resolves
+  conflicting `Remotes` for Gilead packages (`Gilead-Public/*` and
+  `Gilead-BioStats/*`) by choosing a single reference per package, then
+  installs the winners
+  ([\#165](https://github.com/Gilead-Public/gsm.utils/issues/165)).
+
 ## gsm.utils v0.4.1
 
 This patch release introduces helpers for adding additional files to
