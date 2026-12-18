@@ -1317,7 +1317,7 @@ NULL
   deps <- deps[!is.na(deps$version) & valid, , drop = FALSE]
   versions <- purrr::map_chr(
     split(deps$version, deps$package),
-    function(v) v[[which.max(package_version(v))]]
+    function(v) v[[order(package_version(v), decreasing = TRUE)[[1]]]]
   )
   versions[unique(deps$package)]
 }
