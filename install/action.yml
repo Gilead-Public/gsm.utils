@@ -26,8 +26,7 @@ inputs:
     default: "1"
   installer-ref:
     description: "Git ref of Gilead-Public/gsm.utils whose pkg() installs the dependencies"
-    # TODO: Switch to dev once Gilead-Public/gsm.utils#169 is merged.
-    default: fix-165-pkg-installation
+    default: dev
 runs:
   using: "composite"
   steps:
