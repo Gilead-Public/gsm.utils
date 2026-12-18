@@ -43,9 +43,11 @@ test_that(".parse_remote_refs() parses pak-style references (#165)", {
     .guess_ref_package(c(
       "git::https://gitlab.com/org/c.git@feature/fix",
       "git::https://user:pw@gitlab.com/org/c.git",
-      "git::git@github.com:org/c.git@v1"
+      "git::git@github.com:org/c.git@v1",
+      "dplyr@1.1.1",
+      "cran::dplyr@1.1.1"
     )),
-    rep("c", 3)
+    c(rep("c", 3), rep("dplyr", 2))
   )
 })
 
@@ -138,6 +140,10 @@ test_that(".parse_description_text() extracts deps and remotes (#165)", {
   expect_equal(
     read.dcf(fs::path(dir, "1", "DESCRIPTION"), fields = "Imports")[[1]],
     "gsm.core (>= 1.2.0), testthat (>= 3.0.0)"
+  )
+  expect_equal(
+    read.dcf(fs::path(dir, "1", "DESCRIPTION"), fields = "Remotes")[[1]],
+    "r-lib/testthat"
   )
   expect_null(.requirements_ref("cli", .min_versions(desc$deps), dir))
   expect_equal(
@@ -237,6 +243,19 @@ test_that(".choose_gilead_winner() dedupes and skips unavailable refs (#165)", {
   cands$type[[1]] <- "main"
   expect_no_warning(winner <- .choose_gilead_winner(cands))
   expect_equal(winner$ref, "Gilead-Public/gsm.core@master")
+
+  # Identical refs don't inherit local priority from a default-branch request.
+  cands <- candidate_rows(
+    c(
+      "Gilead-Public/gsm.core@master",
+      "Gilead-Public/gsm.core#5",
+      "Gilead-Public/gsm.core@master"
+    ),
+    is_local = c(TRUE, FALSE, FALSE)
+  )
+  cands$type[[1]] <- "main"
+  expect_no_warning(winner <- .choose_gilead_winner(cands))
+  expect_equal(winner$ref, "Gilead-Public/gsm.core#5")
 })
 
 test_that(".choose_gilead_winner() uses the most recent of @main/@*release (#165)", {

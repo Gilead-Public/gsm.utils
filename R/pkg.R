@@ -289,8 +289,10 @@ NULL
 #' @keywords internal
 .guess_ref_package <- function(x) {
   path <- sub("^[A-Za-z]+::", "", x)
+  has_scheme <- grepl("^[A-Za-z][A-Za-z0-9+.-]*://", path)
   path <- sub("^[A-Za-z][A-Za-z0-9+.-]*://", "", path)
-  path <- sub("^[^/@]*@", "", path)
+  is_ssh <- grepl("^[^/@]+@[^/:@]+:", path)
+  path <- ifelse(has_scheme | is_ssh, sub("^[^/@]*@", "", path), path)
   path <- sub("[@#].*$", "", path)
   name <- basename(sub("/+$", "", path))
   name <- sub("\\.git$", "", name)
@@ -950,14 +952,12 @@ NULL
   cands <- cands[order(cands$order), , drop = FALSE]
   out <- purrr::map(unique(cands$ref), function(key) {
     rows <- cands[cands$ref == key, , drop = FALSE]
-    is_local <- any(rows$is_local)
     best <- rows[
-      which.min(.gilead_ref_tier(rows$type, is_local)),
+      which.min(.gilead_ref_tier(rows$type, rows$is_local)),
       ,
       drop = FALSE
     ]
     best$order <- rows$order[[1]]
-    best$is_local <- is_local
     best$requested_by <- paste(unique(rows$requested_by), collapse = ", ")
     best
   })
@@ -1363,9 +1363,12 @@ NULL
 #' Write a DESCRIPTION that requires minimum versions
 #'
 #' pak doesn't support version ranges in references (such as `pkg@>=1.0.0`),
-#' but it does respect version requirements of a `deps::` reference.
+#' but it does respect version requirements of a `deps::` reference. Packages
+#' requested from somewhere other than the default repositories (such as
+#' `r-lib/cli`) are listed in `Remotes`, so pak resolves the requirement from
+#' the requested source.
 #'
-#' @param refs (`character`) Package references in one pak call.
+#' @param refs (`character`) Package references in the pak calls.
 #' @param min_versions (`character`) Minimum versions, named by package, from
 #'   [.min_versions()].
 #' @param dir (`string`) Directory to write the `DESCRIPTION` to.
@@ -1373,10 +1376,12 @@ NULL
 #'   minimum version.
 #' @keywords internal
 .requirements_ref <- function(refs, min_versions, dir) {
-  packages <- intersect(.parse_remote_refs(refs)$package, names(min_versions))
+  parsed <- .parse_remote_refs(refs)
+  packages <- intersect(parsed$package, names(min_versions))
   if (!length(packages)) {
     return(NULL)
   }
+  remotes <- refs[parsed$package %in% packages & refs != parsed$package]
   fs::dir_create(dir)
   writeLines(
     c(
@@ -1385,7 +1390,8 @@ NULL
       paste0(
         "Imports: ",
         paste0(packages, " (>= ", min_versions[packages], ")", collapse = ", ")
-      )
+      ),
+      if (length(remotes)) paste0("Remotes: ", paste(remotes, collapse = ", "))
     ),
     fs::path(dir, "DESCRIPTION")
   )

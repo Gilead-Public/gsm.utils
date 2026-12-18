@@ -7,7 +7,7 @@
 .requirements_ref(refs, min_versions, dir)
 }
 \arguments{
-\item{refs}{(\code{character}) Package references in one pak call.}
+\item{refs}{(\code{character}) Package references in the pak calls.}
 
 \item{min_versions}{(\code{character}) Minimum versions, named by package, from
 \code{\link[=.min_versions]{.min_versions()}}.}
@@ -20,6 +20,9 @@ minimum version.
 }
 \description{
 pak doesn't support version ranges in references (such as \verb{pkg@>=1.0.0}),
-but it does respect version requirements of a \verb{deps::} reference.
+but it does respect version requirements of a \verb{deps::} reference. Packages
+requested from somewhere other than the default repositories (such as
+\code{r-lib/cli}) are listed in \code{Remotes}, so pak resolves the requirement from
+the requested source.
 }
 \keyword{internal}
