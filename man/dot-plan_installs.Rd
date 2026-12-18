@@ -31,6 +31,7 @@ without dependencies, in installation order; see \code{\link[=.install_rows]{.in
 Local packages are never installed from a remote reference. When \code{pkg} is
 \code{NULL} and a Gilead package hard-depends on the local package (a circular
 dependency), the local package is installed from \code{root} without
-dependencies, but only if no version of it is installed yet.
+dependencies, but only if it isn't installed yet (or is installed at a
+version below what the Gilead package requires).
 }
 \keyword{internal}

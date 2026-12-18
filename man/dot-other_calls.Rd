@@ -16,7 +16,7 @@ or a character vector of dependency types. Defaults to \code{TRUE} when \code{pk
 \code{NULL} and \code{NA} otherwise. Indirect dependencies are always hard
 dependencies.}
 
-\item{dir}{(\code{string}) Directory for the \code{DESCRIPTION} files of
+\item{dir}{(\code{string}) Directory for the \code{DESCRIPTION} file of
 \code{\link[=.requirements_ref]{.requirements_ref()}}.}
 }
 \value{
@@ -24,8 +24,9 @@ A list of calls, each a list with \code{pkg} and \code{dependencies}.
 }
 \description{
 Non-Gilead dependencies are installed in one call. Non-Gilead packages from
-\code{pkg} join that call unless they need different \code{dependencies}. Each call
-includes a \verb{deps::} reference for minimum versions (see
-\code{\link[=.requirements_ref]{.requirements_ref()}}) if needed.
+\code{pkg} join that call unless they need different \code{dependencies}. The first
+call includes a \verb{deps::} reference for minimum versions of packages in
+either call (see \code{\link[=.requirements_ref]{.requirements_ref()}}) if needed, since it follows hard
+dependencies.
 }
 \keyword{internal}

@@ -10,7 +10,8 @@
 \item{cands}{(\code{data.frame}) Candidates for a single package.}
 }
 \value{
-\code{cands} with one row per reference, in the order found.
+\code{cands} with one row per reference (the highest-ranked of
+identical references), in the order found.
 }
 \description{
 Merge identical candidates

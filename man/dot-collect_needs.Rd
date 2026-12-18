@@ -18,8 +18,9 @@ package.}
 \value{
 A list with \code{gilead} (needed Gilead packages), \code{other} (needed
 non-Gilead packages), \code{min_versions} (minimum versions of \code{other}; see
-\code{\link[=.min_versions]{.min_versions()}}), and \code{needed_by} (a list, named by local package, of
-Gilead packages that hard-depend on it).
+\code{\link[=.min_versions]{.min_versions()}}), \code{needed_by} (a list, named by local package, of
+Gilead packages that hard-depend on it), and \code{local_min_versions}
+(minimum versions of local packages required by those Gilead packages).
 }
 \description{
 Find the packages needed by the roots

@@ -193,7 +193,7 @@ local_circular_fixture <- function(env = parent.frame()) {
     list(
       "Gilead-Public/gsm.datasim@dev" = desc_text(
         "gsm.datasim",
-        imports = c("gsm.local", "dplyr"),
+        imports = c("gsm.local (>= 1.5.0)", "dplyr"),
         remotes = "Gilead-Public/gsm.local#42"
       ),
       "Gilead-Public/gsm.local#42" = desc_text("gsm.local", imports = "cli")

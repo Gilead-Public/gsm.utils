@@ -28,8 +28,8 @@
 #' the conflict.
 #'
 #' The local package is never installed from a remote reference. If a Gilead
-#' dependency needs the local package and it isn't installed yet, the local copy
-#' is installed.
+#' dependency needs the local package and it isn't installed (or is too old),
+#' the local copy is installed.
 #'
 #' ## Messages
 #'
@@ -288,8 +288,11 @@ NULL
 #'   valid package name).
 #' @keywords internal
 .guess_ref_package <- function(x) {
-  name <- basename(sub("/+$", "", sub("^[A-Za-z]+::", "", x)))
-  name <- sub("[@#].*$", "", name)
+  path <- sub("^[A-Za-z]+::", "", x)
+  path <- sub("^[A-Za-z][A-Za-z0-9+.-]*://", "", path)
+  path <- sub("^[^/@]*@", "", path)
+  path <- sub("[@#].*$", "", path)
+  name <- basename(sub("/+$", "", path))
   name <- sub("\\.git$", "", name)
   name <- sub("(_[^_]*)?\\.(tar\\.gz|tgz|zip)$", "", name)
   ifelse(grepl("^[A-Za-z][A-Za-z0-9.]*$", name), name, NA_character_)
@@ -940,16 +943,23 @@ NULL
 #' Merge identical candidates
 #'
 #' @inheritParams .choose_gilead_winner
-#' @returns `cands` with one row per reference, in the order found.
+#' @returns `cands` with one row per reference (the highest-ranked of
+#'   identical references), in the order found.
 #' @keywords internal
 .dedupe_candidates <- function(cands) {
   cands <- cands[order(cands$order), , drop = FALSE]
   out <- purrr::map(unique(cands$ref), function(key) {
     rows <- cands[cands$ref == key, , drop = FALSE]
-    first <- rows[1, , drop = FALSE]
-    first$is_local <- any(rows$is_local)
-    first$requested_by <- paste(unique(rows$requested_by), collapse = ", ")
-    first
+    is_local <- any(rows$is_local)
+    best <- rows[
+      which.min(.gilead_ref_tier(rows$type, is_local)),
+      ,
+      drop = FALSE
+    ]
+    best$order <- rows$order[[1]]
+    best$is_local <- is_local
+    best$requested_by <- paste(unique(rows$requested_by), collapse = ", ")
+    best
   })
   .bind_or_empty(out, cands[0, , drop = FALSE])
 }
@@ -1072,7 +1082,8 @@ NULL
 #' Local packages are never installed from a remote reference. When `pkg` is
 #' `NULL` and a Gilead package hard-depends on the local package (a circular
 #' dependency), the local package is installed from `root` without
-#' dependencies, but only if no version of it is installed yet.
+#' dependencies, but only if it isn't installed yet (or is installed at a
+#' version below what the Gilead package requires).
 #'
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
@@ -1088,7 +1099,12 @@ NULL
     function(ref) tree$descs[[ref]]
   )
   needs <- .collect_needs(roots, descs, dep_types)
-  local_installs <- .local_installs(roots, needs$needed_by, lib)
+  local_installs <- .local_installs(
+    roots,
+    needs$needed_by,
+    needs$local_min_versions,
+    lib
+  )
   installs <- .install_rows(
     needs$gilead,
     local_installs,
@@ -1122,8 +1138,9 @@ NULL
 #' @inheritParams .pkg-params
 #' @returns A list with `gilead` (needed Gilead packages), `other` (needed
 #'   non-Gilead packages), `min_versions` (minimum versions of `other`; see
-#'   [.min_versions()]), and `needed_by` (a list, named by local package, of
-#'   Gilead packages that hard-depend on it).
+#'   [.min_versions()]), `needed_by` (a list, named by local package, of
+#'   Gilead packages that hard-depend on it), and `local_min_versions`
+#'   (minimum versions of local packages required by those Gilead packages).
 #' @keywords internal
 .collect_needs <- function(roots, descs, dep_types) {
   state <- new.env(parent = emptyenv())
@@ -1132,6 +1149,7 @@ NULL
   state$gilead <- character()
   state$other <- character()
   state$versions <- .parse_dep_field(NA, character())
+  state$local_versions <- .parse_dep_field(NA, character())
   state$queue <- character()
   state$needed_by <- list()
 
@@ -1147,7 +1165,8 @@ NULL
     gilead = state$gilead,
     other = state$other,
     min_versions = .min_versions(state$versions),
-    needed_by = state$needed_by
+    needed_by = state$needed_by,
+    local_min_versions = .min_versions(state$local_versions)
   )
 }
 
@@ -1168,7 +1187,8 @@ NULL
 
 #' Record the packages needed by a Gilead package
 #'
-#' Also records which local packages it hard-depends on.
+#' Also records which local packages it hard-depends on, and their minimum
+#' versions.
 #'
 #' @inheritParams .pkg-params
 #' @param package (`string`) A Gilead package.
@@ -1177,8 +1197,10 @@ NULL
 .need_gilead <- function(state, package, dep_types) {
   desc <- state$descs[[package]]
   .need_packages(state, .dep_rows(desc, dep_types))
-  hard_deps <- .desc_deps(desc, .hard_dep_types)
-  for (local_pkg in intersect(hard_deps, state$local_pkgs)) {
+  hard <- .dep_rows(desc, .hard_dep_types)
+  hard <- hard[hard$package %in% state$local_pkgs, , drop = FALSE]
+  state$local_versions <- rbind(state$local_versions, hard)
+  for (local_pkg in unique(hard$package)) {
     state$needed_by[[local_pkg]] <- union(
       state$needed_by[[local_pkg]],
       package
@@ -1217,15 +1239,22 @@ NULL
 #' @inheritParams pkg
 #' @param needed_by (`list`) Gilead packages that need each local package, from
 #'   [.collect_needs()].
+#' @param min_versions (`character`) Minimum versions of local packages, named
+#'   by package, from [.collect_needs()].
 #' @returns The local roots to install: `local::` requests, and local packages
-#'   that are needed but not installed.
+#'   that are needed but not installed (or installed at a version below the
+#'   required minimum).
 #' @keywords internal
-.local_installs <- function(roots, needed_by, lib) {
+.local_installs <- function(roots, needed_by, min_versions, lib) {
   roots <- purrr::keep(roots, function(root) root$kind == "local")
   purrr::keep(roots, function(root) {
     !is.null(root$install_ref) ||
       (length(needed_by[[root$package]]) > 0 &&
-        !.is_pkg_installed(root$package, lib))
+        !.is_pkg_installed(
+          root$package,
+          lib,
+          unname(min_versions[root$package])
+        ))
   })
 }
 
@@ -1274,16 +1303,25 @@ NULL
 #' Check whether a package is installed
 #'
 #' @param package (`string`) Package name.
+#' @param min_version (`string`) Minimum version, or `NA` for any version.
 #' @inheritParams pkg
-#' @returns `TRUE` if the package is installed in `lib` or [.libPaths()].
+#' @returns `TRUE` if the package is installed in `lib` or [.libPaths()] (at
+#'   `min_version` or higher).
 #' @keywords internal
-.is_pkg_installed <- function(package, lib) {
+.is_pkg_installed <- function(package, lib, min_version = NA) {
   paths <- find.package(
     package,
     lib.loc = unique(c(lib, .libPaths())),
     quiet = TRUE
   )
-  length(paths) > 0
+  if (!length(paths)) {
+    return(FALSE)
+  }
+  if (is.na(min_version)) {
+    return(TRUE)
+  }
+  version <- read.dcf(fs::path(paths[[1]], "DESCRIPTION"), fields = "Version")
+  package_version(version[[1]]) >= package_version(min_version)
 }
 
 #' Use non-Gilead Remotes for dependencies
@@ -1418,13 +1456,16 @@ readline <- NULL
   dir <- tempfile("pkg-requirements-")
   on.exit(unlink(dir, recursive = TRUE), add = TRUE)
   calls <- .other_calls(plan, dependencies, dir)
-  if (ask && !.confirm_installs(calls, plan$installs$ref, lib, upgrade)) {
+  installs <- plan$installs
+  if (ask && !.confirm_installs(calls, installs$ref, lib, upgrade)) {
     return(NULL)
   }
-  for (call in calls) {
-    .pak_install(call$pkg, lib, upgrade, FALSE, call$dependencies)
-  }
-  installs <- plan$installs
+  tryCatch(
+    for (call in calls) {
+      .pak_install(call$pkg, lib, upgrade, FALSE, call$dependencies)
+    },
+    error = function(e) .abort_partial_install(installs$ref, 0L, e)
+  )
   status <- purrr::set_names(
     rep(NA_character_, nrow(installs)),
     installs$package
@@ -1440,18 +1481,25 @@ readline <- NULL
 
 #' Abort after a failed installation
 #'
-#' @param refs (`character`) References in the installation plan.
-#' @param i (`integer`) Index of the reference that failed.
+#' @param refs (`character`) Gilead and local references in the installation
+#'   plan.
+#' @param i (`integer`) Index of the reference that failed, or `0` if
+#'   installing non-Gilead packages failed.
 #' @param parent (`condition`) The error from pak.
 #' @returns Nothing; always errors.
 #' @keywords internal
 .abort_partial_install <- function(refs, i, parent) {
-  done <- refs[seq_len(i - 1)]
+  done <- refs[seq_along(refs) < i]
+  todo <- refs[seq_along(refs) >= i]
   cli::cli_abort(
     c(
-      "Can't install {.val {refs[[i]]}}.",
+      if (i > 0) {
+        "Can't install {.val {refs[[i]]}}."
+      } else {
+        "Can't install non-Gilead packages."
+      },
       "v" = if (length(done)) "Already installed: {.val {done}}.",
-      "x" = "Not installed: {.val {refs[i:length(refs)]}}."
+      "x" = if (length(todo)) "Not installed: {.val {todo}}."
     ),
     parent = parent,
     call = NULL,
@@ -1462,35 +1510,27 @@ readline <- NULL
 #' Plan pak calls for non-Gilead packages
 #'
 #' Non-Gilead dependencies are installed in one call. Non-Gilead packages from
-#' `pkg` join that call unless they need different `dependencies`. Each call
-#' includes a `deps::` reference for minimum versions (see
-#' [.requirements_ref()]) if needed.
+#' `pkg` join that call unless they need different `dependencies`. The first
+#' call includes a `deps::` reference for minimum versions of packages in
+#' either call (see [.requirements_ref()]) if needed, since it follows hard
+#' dependencies.
 #'
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
-#' @param dir (`string`) Directory for the `DESCRIPTION` files of
+#' @param dir (`string`) Directory for the `DESCRIPTION` file of
 #'   [.requirements_ref()].
 #' @returns A list of calls, each a list with `pkg` and `dependencies`.
 #' @keywords internal
 .other_calls <- function(plan, dependencies, dir) {
   same_deps <- identical(dependencies, NA)
+  first <- c(if (same_deps) plan$other_roots, plan$deps)
+  second <- if (!same_deps) plan$other_roots
+  requirements <- .requirements_ref(c(first, second), plan$min_versions, dir)
   calls <- list(
-    list(
-      pkg = c(if (same_deps) plan$other_roots, plan$deps),
-      dependencies = NA
-    ),
-    list(pkg = if (!same_deps) plan$other_roots, dependencies = dependencies)
+    list(pkg = c(first, requirements), dependencies = NA),
+    list(pkg = second, dependencies = dependencies)
   )
-  calls <- purrr::keep(calls, function(call) length(call$pkg) > 0)
-  purrr::imap(calls, function(call, i) {
-    requirements <- .requirements_ref(
-      call$pkg,
-      plan$min_versions,
-      fs::path(dir, i)
-    )
-    call$pkg <- c(call$pkg, requirements)
-    call
-  })
+  purrr::keep(calls, function(call) length(call$pkg) > 0)
 }
 
 #' Find the packages pak would install or update
@@ -1550,7 +1590,7 @@ readline <- NULL
       paste(parts, collapse = " and "),
       if (length(refs)) ":" else "."
     ),
-    purrr::set_names(refs, rep("*", length(refs)))
+    purrr::set_names(.cli_escape(refs), rep("*", length(refs)))
   ))
   if (.ask_to_continue("Do you want to continue")) {
     return(TRUE)

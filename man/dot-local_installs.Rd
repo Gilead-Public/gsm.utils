@@ -4,7 +4,7 @@
 \alias{.local_installs}
 \title{Choose local packages to install}
 \usage{
-.local_installs(roots, needed_by, lib)
+.local_installs(roots, needed_by, min_versions, lib)
 }
 \arguments{
 \item{roots}{(\code{list}) Roots from \code{\link[=.local_root]{.local_root()}} or \code{\link[=.build_pkg_roots]{.build_pkg_roots()}}.}
@@ -12,12 +12,16 @@
 \item{needed_by}{(\code{list}) Gilead packages that need each local package, from
 \code{\link[=.collect_needs]{.collect_needs()}}.}
 
+\item{min_versions}{(\code{character}) Minimum versions of local packages, named
+by package, from \code{\link[=.collect_needs]{.collect_needs()}}.}
+
 \item{lib}{(\code{string}) Library to install packages into. Defaults to the first
 entry of \code{\link[=.libPaths]{.libPaths()}}.}
 }
 \value{
 The local roots to install: \verb{local::} requests, and local packages
-that are needed but not installed.
+that are needed but not installed (or installed at a version below the
+required minimum).
 }
 \description{
 Choose local packages to install

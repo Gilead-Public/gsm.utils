@@ -33,6 +33,17 @@
       Caused by error in `pak::pkg_install()`:
       ! Failed to build.
 
+---
+
+    Code
+      pkg("Gilead-Public/gsm.kri#4", ask = FALSE)
+    Condition
+      Error:
+      ! Can't install non-Gilead packages.
+      x Not installed: "Gilead-Public/gsm.core@dev" and "Gilead-Public/gsm.kri#4".
+      Caused by error in `pak::pkg_install()`:
+      ! Failed to build.
+
 # pkg() asks once before installing anything (#165)
 
     Code
@@ -59,6 +70,17 @@
     Message
       Will install 1 non-Gilead dependency.
       x Installation cancelled.
+
+---
+
+    Code
+      .confirm_installs(list(), "Gilead-Public/gsm.core@a{b}", NULL, TRUE)
+    Message
+      Will install this 1 gsm package:
+      * Gilead-Public/gsm.core@a{b}
+      x Installation cancelled.
+    Output
+      [1] FALSE
 
 # pkg() installs the local package only if a dependency needs it (#165)
 

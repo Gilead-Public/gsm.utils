@@ -7,9 +7,11 @@
 .abort_partial_install(refs, i, parent)
 }
 \arguments{
-\item{refs}{(\code{character}) References in the installation plan.}
+\item{refs}{(\code{character}) Gilead and local references in the installation
+plan.}
 
-\item{i}{(\code{integer}) Index of the reference that failed.}
+\item{i}{(\code{integer}) Index of the reference that failed, or \code{0} if
+installing non-Gilead packages failed.}
 
 \item{parent}{(\code{condition}) The error from pak.}
 }

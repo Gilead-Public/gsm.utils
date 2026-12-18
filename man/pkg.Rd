@@ -76,8 +76,8 @@ highest-numbered pull request, or the first reference found) and warns about
 the conflict.
 
 The local package is never installed from a remote reference. If a Gilead
-dependency needs the local package and it isn't installed yet, the local copy
-is installed.
+dependency needs the local package and it isn't installed (or is too old),
+the local copy is installed.
 }
 
 \subsection{Messages}{

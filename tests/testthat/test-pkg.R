@@ -39,6 +39,14 @@ test_that(".parse_remote_refs() parses pak-style references (#165)", {
   expect_equal(refs$subdir[[3]], "sub")
   expect_equal(refs$ref[[3]], "Gilead-Public/workr/sub@*release")
   expect_equal(refs$value[[2]], "12")
+  expect_equal(
+    .guess_ref_package(c(
+      "git::https://gitlab.com/org/c.git@feature/fix",
+      "git::https://user:pw@gitlab.com/org/c.git",
+      "git::git@github.com:org/c.git@v1"
+    )),
+    rep("c", 3)
+  )
 })
 
 test_that(".gilead_ref_tier() follows the hierarchy (#165)", {
@@ -219,6 +227,16 @@ test_that(".choose_gilead_winner() dedupes and skips unavailable refs (#165)", {
   expect_equal(winner$requested_by, "b, c")
   winner <- .choose_gilead_winner(cands[1, ], failed = failed)
   expect_equal(winner$ref, failed)
+
+  # A default-branch ref keeps the higher tier of an identical explicit ref.
+  cands <- candidate_rows(c(
+    "Gilead-Public/gsm.core@master",
+    "Gilead-Public/gsm.core@dev",
+    "Gilead-Public/gsm.core@master"
+  ))
+  cands$type[[1]] <- "main"
+  expect_no_warning(winner <- .choose_gilead_winner(cands))
+  expect_equal(winner$ref, "Gilead-Public/gsm.core@master")
 })
 
 test_that(".choose_gilead_winner() uses the most recent of @main/@*release (#165)", {
@@ -343,7 +361,7 @@ test_that("pkg() resolves Gilead deps of requested packages (#165)", {
   )
   expect_equal(
     purrr::map(calls[1:2], "requires"),
-    list(NULL, "glue (>= 1.6.0)")
+    list("glue (>= 1.6.0)", NULL)
   )
   expect_equal(purrr::map(calls[1:2], "dependencies"), list(NA, TRUE))
   expect_false(calls[[1]]$upgrade)
@@ -354,6 +372,11 @@ test_that("pkg() resolves Gilead deps of requested packages (#165)", {
   expect_equal(result$requested_by[[2]], "pkg() request")
 
   local_fake_pak(status = list("Gilead-Public/gsm.kri#4" = "error"))
+  expect_snapshot(
+    pkg("Gilead-Public/gsm.kri#4", ask = FALSE),
+    error = TRUE
+  )
+  local_fake_pak(status = list(purrr = "error"))
   expect_snapshot(
     pkg("Gilead-Public/gsm.kri#4", ask = FALSE),
     error = TRUE
@@ -447,6 +470,10 @@ test_that("pkg() asks once before installing anything (#165)", {
   expect_length(prompts, 2)
   expect_equal(pak_calls$calls[[1]]$pkg, "glue")
   expect_false(pak_calls$calls[[1]]$ask)
+
+  expect_snapshot(
+    .confirm_installs(list(), "Gilead-Public/gsm.core@a{b}", NULL, TRUE)
+  )
 })
 
 test_that("pkg() requires gh, pak and a DESCRIPTION (#165)", {
@@ -545,13 +572,31 @@ test_that("pkg() installs the local package only if a dependency needs it (#165)
   expect_true(all(purrr::map_lgl(calls[-1], ~ isFALSE(.x$dependencies))))
   expect_equal(result$package, "gsm.datasim")
 
-  local_mocked_bindings(.is_pkg_installed = function(...) TRUE)
+  min_version <- NULL
+  local_mocked_bindings(.is_pkg_installed = function(package, lib, version) {
+    min_version <<- version
+    TRUE
+  })
   pak_calls <- local_fake_pak()
   suppressMessages(pkg(root = dir, ask = FALSE))
+  expect_equal(min_version, "1.5.0")
   expect_setequal(
     unlist(purrr::map(pak_calls$calls, "pkg")),
     c("cli", "dplyr", "Gilead-Public/gsm.datasim@dev")
   )
+})
+
+test_that(".is_pkg_installed() checks the minimum version (#165)", {
+  lib <- withr::local_tempdir()
+  fs::dir_create(fs::path(lib, "gsm.fake"))
+  writeLines(
+    c("Package: gsm.fake", "Version: 1.0.0"),
+    fs::path(lib, "gsm.fake", "DESCRIPTION")
+  )
+  expect_true(.is_pkg_installed("gsm.fake", lib))
+  expect_true(.is_pkg_installed("gsm.fake", lib, "1.0.0"))
+  expect_false(.is_pkg_installed("gsm.fake", lib, "1.5.0"))
+  expect_false(.is_pkg_installed("gsm.nope", lib))
 })
 
 test_that("pkg() ranks refs without @ by their default branch (#165)", {

@@ -18,6 +18,7 @@
 \code{NULL}, invisibly; \code{state} is updated.
 }
 \description{
-Also records which local packages it hard-depends on.
+Also records which local packages it hard-depends on, and their minimum
+versions.
 }
 \keyword{internal}
