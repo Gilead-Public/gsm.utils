@@ -85,7 +85,7 @@ runs:
         )
     - name: Restore R package cache
       id: cache-restore
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: |
           ${{ env.R_LIBS_USER }}/*
@@ -195,7 +195,7 @@ runs:
         cat("key=", key, "\n", file = Sys.getenv("GITHUB_OUTPUT"), sep = "", append = TRUE)
     - name: Save R package cache
       if: steps.cache-contents.outputs.key != steps.cache-restore.outputs.cache-matched-key
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: |
           ${{ env.R_LIBS_USER }}/*
