@@ -5,7 +5,7 @@ Record Gilead candidates
 ## Usage
 
 ``` r
-.add_candidates(state, refs, requested_by, is_local)
+.add_candidates(state, refs, requested_by, is_local, order = NULL)
 ```
 
 ## Arguments
@@ -27,6 +27,12 @@ Record Gilead candidates
 
   (`logical`) Whether the references were requested by the local
   package, by `pkg` itself, or by a package in `pkg`.
+
+- order:
+
+  (`integer`) Positions in the order found, or `NULL` for the next
+  positions (see
+  [`.next_order()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-next_order.md)).
 
 ## Value
 

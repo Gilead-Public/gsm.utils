@@ -1,7 +1,8 @@
 # Record needed packages
 
-New Gilead packages are queued so their own dependencies are found.
-Version requirements of non-Gilead packages are recorded.
+Gilead packages not yet followed as dependencies are queued so their own
+dependencies (of the indirect types) are found, even if they're also in
+`pkg`. Version requirements of non-Gilead packages are recorded.
 
 ## Usage
 

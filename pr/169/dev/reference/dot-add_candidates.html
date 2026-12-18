@@ -48,7 +48,7 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.add_candidates</span><span class="op">(</span><span class="va">state</span>, <span class="va">refs</span>, <span class="va">requested_by</span>, <span class="va">is_local</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">.add_candidates</span><span class="op">(</span><span class="va">state</span>, <span class="va">refs</span>, <span class="va">requested_by</span>, <span class="va">is_local</span>, order <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -70,6 +70,11 @@
 <dt id="arg-is-local">is_local<a class="anchor" aria-label="anchor" href="#arg-is-local"></a></dt>
 <dd><p>(<code>logical</code>) Whether the references were requested by the
 local package, by <code>pkg</code> itself, or by a package in <code>pkg</code>.</p></dd>
+
+
+<dt id="arg-order">order<a class="anchor" aria-label="anchor" href="#arg-order"></a></dt>
+<dd><p>(<code>integer</code>) Positions in the order found, or <code>NULL</code> for the
+next positions (see <code><a href="dot-next_order.html">.next_order()</a></code>).</p></dd>
 
 </dl></div>
     <div class="section level2">

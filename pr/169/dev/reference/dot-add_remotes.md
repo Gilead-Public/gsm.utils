@@ -4,10 +4,10 @@ Only `Remotes` (and `Config/Needs/*` references) for dependencies of
 `types` count, except for roots (`is_local`), whose `Remotes` apply
 anywhere in the tree. Gilead references to local packages are ignored.
 Gilead `Remotes` of roots for other packages are held until a followed
-dependency reaches that package (see
-[`.release_pins()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-release_pins.md)).
-Non-Gilead `Remotes` of roots are filtered to needed packages when
-planning (see
+dependency (or `pkg`) reaches that package (see
+[`.release_pins()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-release_pins.md)),
+but keep their place in the order found. Non-Gilead `Remotes` of roots
+are filtered to needed packages when planning (see
 [`.other_dep_refs()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-other_dep_refs.md)).
 
 ## Usage
