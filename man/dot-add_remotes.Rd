@@ -25,8 +25,10 @@ local package, by \code{pkg} itself, or by a package in \code{pkg}.}
 }
 \description{
 Only \code{Remotes} (and \verb{Config/Needs/*} references) for dependencies of \code{types}
-count. Gilead references to local packages are ignored. Gilead \code{Remotes} of
-roots (\code{is_local}) for other packages are held until a followed dependency
-reaches that package (see \code{\link[=.release_pins]{.release_pins()}}).
+count, except for roots (\code{is_local}), whose \code{Remotes} apply anywhere in the
+tree. Gilead references to local packages are ignored. Gilead \code{Remotes} of
+roots for other packages are held until a followed dependency reaches that
+package (see \code{\link[=.release_pins]{.release_pins()}}). Non-Gilead \code{Remotes} of roots are filtered
+to needed packages when planning (see \code{\link[=.other_dep_refs]{.other_dep_refs()}}).
 }
 \keyword{internal}

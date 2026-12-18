@@ -30,6 +30,8 @@ Non-Gilead dependencies are installed in one call that follows the indirect
 dependency types. Non-Gilead packages from \code{pkg} join that call unless they
 need different \code{dependencies}. The first call includes a \verb{deps::} reference
 for minimum versions of packages in either call (see \code{\link[=.requirements_ref]{.requirements_ref()}})
-if needed.
+if needed. If the indirect types don't include \code{Imports} (where the
+minimum versions are listed), the \verb{deps::} reference gets its own call
+instead, which also installs the packages with minimum versions.
 }
 \keyword{internal}

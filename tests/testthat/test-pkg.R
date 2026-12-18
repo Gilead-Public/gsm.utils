@@ -694,6 +694,45 @@ test_that("pkg() follows indirect dependency types (#165)", {
   expect_false(calls[[1]]$dependencies)
 })
 
+test_that("pkg() keeps minimum versions when indirect types skip Imports (#165)", {
+  dir <- local_pkg_dir(desc_text("a", imports = c("rlang (>= 1.1.0)", "cli")))
+  local_fake_github(list())
+
+  pak_calls <- local_fake_pak()
+  suppressMessages(pkg(
+    root = dir,
+    dependencies = list(direct = "hard", indirect = "Suggests"),
+    ask = FALSE
+  ))
+  calls <- pak_calls$calls
+  expect_equal(purrr::map(calls, "pkg"), list("cli", character()))
+  expect_equal(
+    calls[[1]]$dependencies,
+    list(direct = "Suggests", indirect = "Suggests")
+  )
+  expect_equal(calls[[2]]$requires, "rlang (>= 1.1.0)")
+  expect_equal(
+    calls[[2]]$dependencies,
+    list(direct = "Imports", indirect = "Suggests")
+  )
+})
+
+test_that("pkg() applies root non-Gilead Remotes to indirect dependencies (#165)", {
+  dir <- local_pkg_dir(desc_text(
+    "gsm.local",
+    imports = "gsm.core",
+    remotes = c("Gilead-Public/gsm.core@dev", "r-lib/rlang@fix", "r-lib/zzz")
+  ))
+  local_dependencies_fixture()
+  pak_calls <- local_fake_pak()
+
+  suppressMessages(pkg(root = dir, dependencies = NA, ask = FALSE))
+  expect_equal(
+    purrr::map(pak_calls$calls, "pkg"),
+    list("r-lib/rlang@fix", "Gilead-Public/gsm.core@dev")
+  )
+})
+
 test_that("pkg() installs the local package only if a dependency needs it (#165)", {
   dir <- local_circular_fixture()
   pak_calls <- local_fake_pak()

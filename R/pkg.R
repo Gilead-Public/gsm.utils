@@ -27,7 +27,7 @@
 #' highest-numbered pull request, or the first reference found) and warns about
 #' the conflict.
 #'
-#' `Remotes` of the local package (or of packages in `pkg`) also apply to Gilead
+#' `Remotes` of the local package (or of packages in `pkg`) also apply to
 #' packages that are only indirect dependencies, so you can pin any package in
 #' the tree.
 #'
@@ -878,9 +878,11 @@ NULL
 #' Record the Remotes of a DESCRIPTION
 #'
 #' Only `Remotes` (and `Config/Needs/*` references) for dependencies of `types`
-#' count. Gilead references to local packages are ignored. Gilead `Remotes` of
-#' roots (`is_local`) for other packages are held until a followed dependency
-#' reaches that package (see [.release_pins()]).
+#' count, except for roots (`is_local`), whose `Remotes` apply anywhere in the
+#' tree. Gilead references to local packages are ignored. Gilead `Remotes` of
+#' roots for other packages are held until a followed dependency reaches that
+#' package (see [.release_pins()]). Non-Gilead `Remotes` of roots are filtered
+#' to needed packages when planning (see [.other_dep_refs()]).
 #'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
@@ -904,7 +906,7 @@ NULL
   )
   .add_other_remotes(
     state,
-    refs[!refs$gilead & is_dep, , drop = FALSE],
+    refs[!refs$gilead & (is_dep | is_local), , drop = FALSE],
     requested_by,
     is_local
   )
@@ -1643,7 +1645,9 @@ readline <- NULL
 #' dependency types. Non-Gilead packages from `pkg` join that call unless they
 #' need different `dependencies`. The first call includes a `deps::` reference
 #' for minimum versions of packages in either call (see [.requirements_ref()])
-#' if needed.
+#' if needed. If the indirect types don't include `Imports` (where the
+#' minimum versions are listed), the `deps::` reference gets its own call
+#' instead, which also installs the packages with minimum versions.
 #'
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
@@ -1657,13 +1661,25 @@ readline <- NULL
   first <- c(if (same_deps) plan$other_roots, plan$deps)
   second <- if (!same_deps) plan$other_roots
   requirements <- .requirements_ref(c(first, second), plan$min_versions, dir)
-  calls <- list(
-    list(
+  calls <- if (is.null(requirements) || "Imports" %in% indirect) {
+    list(list(
       pkg = c(first, requirements),
       dependencies = .pak_dependencies(indirect)
-    ),
-    list(pkg = second, dependencies = dependencies)
-  )
+    ))
+  } else {
+    required <- .parse_remote_refs(first)$package %in% names(plan$min_versions)
+    list(
+      list(
+        pkg = first[!required],
+        dependencies = .pak_dependencies(indirect)
+      ),
+      list(
+        pkg = requirements,
+        dependencies = list(direct = "Imports", indirect = indirect)
+      )
+    )
+  }
+  calls <- c(calls, list(list(pkg = second, dependencies = dependencies)))
   purrr::keep(calls, function(call) length(call$pkg) > 0)
 }
 
