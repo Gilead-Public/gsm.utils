@@ -123,12 +123,16 @@ runs:
         EXTRA_PACKAGES: ${{ inputs.extra-packages }}
         OPTIONAL_PACKAGES: ${{ inputs.optional-packages }}
       run: |
-        # Load gsm.utils and gh from the tool library, then install only into
-        # the package library, so pak never has to replace a loaded package.
+        # Load everything in the tool library (gsm.utils, gh, and their
+        # dependencies, some of which are only used via `pkg::fn()`), then
+        # install only into the package library, so pak never has to replace
+        # a loaded package.
         lib <- Sys.getenv("R_LIBS_USER")
-        .libPaths(Sys.getenv("TOOL_LIB"))
-        invisible(loadNamespace("gsm.utils"))
-        invisible(loadNamespace("gh"))
+        tool_lib <- Sys.getenv("TOOL_LIB")
+        .libPaths(tool_lib)
+        for (tool_pkg in rownames(installed.packages(tool_lib))) {
+          invisible(loadNamespace(tool_pkg))
+        }
         .libPaths(lib)
         split_refs <- function(x) {
           x <- strsplit(x, "[[:space:],]+")[[1]]
