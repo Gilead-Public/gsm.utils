@@ -2,7 +2,9 @@
 
 pak doesn't support version ranges in references (such as
 `pkg@>=1.0.0`), but it does respect version requirements of a `deps::`
-reference.
+reference. Packages requested from somewhere other than the default
+repositories (such as `r-lib/cli`) are listed in `Remotes`, so pak
+resolves the requirement from the requested source.
 
 ## Usage
 
@@ -14,7 +16,7 @@ reference.
 
 - refs:
 
-  (`character`) Package references in one pak call.
+  (`character`) Package references in the pak calls.
 
 - min_versions:
 
