@@ -1,5 +1,5 @@
 name: "Install R and dependencies"
-description: "Set up pandoc, R, and package dependencies"
+description: "Set up pandoc, R, and package dependencies (resolving Gilead Remotes with gsm.utils::pkg())"
 inputs:
   token:
     description: "GitHub token, set to secrets.GITHUB_TOKEN"
@@ -13,17 +13,21 @@ inputs:
   use-public-rspm:
     description: "Use the public version of Posit package manager to serve binaries for Linux and Windows."
   needs:
-    description: "Config/Needs tag(s), passed to r-lib/actions/setup-r-dependencies@v2"
+    description: "Config/Needs tag(s) of the local package to install, in addition to all of its dependencies"
     default: ""
   extra-packages:
-    description: "Extra packages, passed to r-lib/actions/setup-r-dependencies@v2"
+    description: "Extra packages, installed with gsm.utils::pkg() after the local package's dependencies"
     default: any::rcmdcheck
   optional-packages:
-    description: "Optional extra packages; installed individually, warn (not error) on failure"
+    description: "Optional extra packages; installed individually with gsm.utils::pkg(), warn (not error) on failure"
     default: ""
   cache-version:
-    description: "Cache version for r-lib/actions/setup-r-dependencies@v2"
+    description: "Cache version; change it to start over with a fresh R package cache"
     default: "1"
+  installer-ref:
+    description: "Git ref of Gilead-Public/gsm.utils whose pkg() installs the dependencies"
+    # TODO: Switch to dev once Gilead-Public/gsm.utils#169 is merged.
+    default: fix-165-pkg-installation
 runs:
   using: "composite"
   steps:
@@ -38,28 +42,159 @@ runs:
         r-version: ${{ inputs.r-version }}
         http-user-agent: ${{ inputs.http-user-agent }}
         use-public-rspm: ${{ inputs.use-public-rspm }}
+    # Only used to set up library paths, pak, and quarto. Dependencies are
+    # installed by gsm.utils::pkg() below, because pak can't resolve conflicting
+    # Gilead Remotes.
     - uses: r-lib/actions/setup-r-dependencies@v2
       env:
         GITHUB_PAT: ${{ inputs.token }}
       with:
-        needs: ${{ inputs.needs }}
-        extra-packages: ${{ inputs.extra-packages }}
-        cache-version: ${{ inputs.cache-version }}
-    - if: inputs.optional-packages != ''
-      name: Install optional packages
+        packages: any::pak
+        dependencies: '"hard"'
+        cache: false
+        install-pandoc: false
+    - name: Determine R package cache key
+      id: cache-key
+      shell: Rscript {0}
+      env:
+        CACHE_VERSION: ${{ inputs.cache-version }}
+        NEEDS: ${{ inputs.needs }}
+      run: |
+        r_version <-
+          if (grepl("development", R.version.string)) {
+            pdf(tempfile())
+            ge_ver <- attr(recordPlot(), "engineVersion")
+            dev.off()
+            paste0("R version ", getRversion(), " (ge:", ge_ver, "; iid:", .Internal(internalsID()), ")")
+          } else {
+            R.version.string
+          }
+        base <- paste(
+          "gsm-pkg",
+          sessionInfo()$running,
+          r_version,
+          R.version$arch,
+          Sys.getenv("CACHE_VERSION"),
+          sep = "-"
+        )
+        needs <- gsub("[^A-Za-z0-9._]+", "_", trimws(Sys.getenv("NEEDS")))
+        cat(
+          "base=", base, "\n",
+          "prefix=", base, "-needs_", needs, "\n",
+          file = Sys.getenv("GITHUB_OUTPUT"), sep = "", append = TRUE
+        )
+    - name: Restore R package cache
+      id: cache-restore
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.R_LIBS_USER }}/*
+          !${{ env.R_LIBS_USER }}/pak
+          !${{ env.R_LIBS_USER }}/_cache
+        key: ${{ steps.cache-key.outputs.prefix }}
+        restore-keys: |
+          ${{ steps.cache-key.outputs.prefix }}-
+          ${{ steps.cache-key.outputs.base }}-
+    - name: Install gsm.utils
       shell: Rscript {0}
       env:
         GITHUB_PAT: ${{ inputs.token }}
+        TOOL_LIB: ${{ runner.temp }}/gsm.utils-pkg-lib
+        INSTALLER_REF: ${{ inputs.installer-ref }}
       run: |
-        pkgs <- strsplit("${{ inputs.optional-packages }}", "\\s+")[[1]]
-        pkgs <- pkgs[nzchar(pkgs)]
-        for (pkg in pkgs) {
-          tryCatch(
-            pak::pak(pkg),
-            error = function(e) {
-              msg <- sprintf("Failed to install optional package %s: %s", pkg, conditionMessage(e))
-              msg <- gsub("[\r\n]+", " ", msg)
-              cat("::warning::", msg, "\n", sep = "")
-            }
-          )
+        # Keep gsm.utils out of the package library, so the package being
+        # checked (and its dependencies) control which versions get installed.
+        cat("::group::Install gsm.utils\n")
+        lib <- Sys.getenv("TOOL_LIB")
+        dir.create(lib, recursive = TRUE, showWarnings = FALSE)
+        pak::pkg_install(
+          c("any::gh", paste0("Gilead-Public/gsm.utils@", Sys.getenv("INSTALLER_REF"))),
+          lib = lib,
+          upgrade = TRUE,
+          ask = FALSE
+        )
+        cat("::endgroup::\n")
+    - name: Install dependencies
+      shell: Rscript {0}
+      env:
+        GITHUB_PAT: ${{ inputs.token }}
+        TOOL_LIB: ${{ runner.temp }}/gsm.utils-pkg-lib
+        NEEDS: ${{ inputs.needs }}
+        EXTRA_PACKAGES: ${{ inputs.extra-packages }}
+        OPTIONAL_PACKAGES: ${{ inputs.optional-packages }}
+      run: |
+        # Load gsm.utils and gh from the tool library, then install only into
+        # the package library, so pak never has to replace a loaded package.
+        lib <- Sys.getenv("R_LIBS_USER")
+        .libPaths(Sys.getenv("TOOL_LIB"))
+        invisible(loadNamespace("gsm.utils"))
+        invisible(loadNamespace("gh"))
+        .libPaths(lib)
+        split_refs <- function(x) {
+          x <- strsplit(x, "[[:space:],]+")[[1]]
+          x[nzchar(x)]
         }
+
+        cat("::group::Install local package dependencies\n")
+        needs <- split_refs(Sys.getenv("NEEDS"))
+        if (length(needs)) needs <- paste0("Config/Needs/", needs)
+        gsm.utils::pkg(
+          lib = lib,
+          upgrade = TRUE,
+          ask = FALSE,
+          dependencies = c(needs, "all")
+        )
+        cat("::endgroup::\n")
+
+        extra <- split_refs(Sys.getenv("EXTRA_PACKAGES"))
+        if (length(extra)) {
+          cat("::group::Install extra packages\n")
+          gsm.utils::pkg(extra, lib = lib, upgrade = TRUE, ask = FALSE)
+          cat("::endgroup::\n")
+        }
+
+        optional <- split_refs(Sys.getenv("OPTIONAL_PACKAGES"))
+        if (length(optional)) {
+          cat("::group::Install optional packages\n")
+          for (pkg in optional) {
+            tryCatch(
+              gsm.utils::pkg(pkg, lib = lib, ask = FALSE),
+              error = function(e) {
+                msg <- sprintf("Failed to install optional package %s: %s", pkg, conditionMessage(e))
+                msg <- gsub("[\r\n]+", " ", msg)
+                cat("::warning::", msg, "\n", sep = "")
+              }
+            )
+          }
+          cat("::endgroup::\n")
+        }
+    - name: Determine R package cache contents
+      id: cache-contents
+      shell: Rscript {0}
+      env:
+        PREFIX: ${{ steps.cache-key.outputs.prefix }}
+      run: |
+        # Key the cache by what's installed, so it's saved whenever it changes.
+        installed <- installed.packages(
+          lib.loc = Sys.getenv("R_LIBS_USER"),
+          fields = "RemoteSha"
+        )
+        installed <- installed[
+          installed[, "Package"] != "pak",
+          c("Package", "Version", "RemoteSha"),
+          drop = FALSE
+        ]
+        installed <- installed[order(installed[, "Package"]), , drop = FALSE]
+        contents <- tempfile()
+        write.csv(installed, contents, row.names = FALSE)
+        key <- paste0(Sys.getenv("PREFIX"), "-", unname(tools::md5sum(contents)))
+        cat("key=", key, "\n", file = Sys.getenv("GITHUB_OUTPUT"), sep = "", append = TRUE)
+    - name: Save R package cache
+      if: steps.cache-contents.outputs.key != steps.cache-restore.outputs.cache-matched-key
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.R_LIBS_USER }}/*
+          !${{ env.R_LIBS_USER }}/pak
+          !${{ env.R_LIBS_USER }}/_cache
+        key: ${{ steps.cache-contents.outputs.key }}
