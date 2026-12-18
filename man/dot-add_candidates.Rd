@@ -4,7 +4,7 @@
 \alias{.add_candidates}
 \title{Record Gilead candidates}
 \usage{
-.add_candidates(state, refs, requested_by, is_local)
+.add_candidates(state, refs, requested_by, is_local, order = NULL)
 }
 \arguments{
 \item{state}{(\code{environment}) Mutable state shared by a group of helpers.}
@@ -15,6 +15,9 @@
 
 \item{is_local}{(\code{logical}) Whether the references were requested by the
 local package, by \code{pkg} itself, or by a package in \code{pkg}.}
+
+\item{order}{(\code{integer}) Positions in the order found, or \code{NULL} for the
+next positions (see \code{\link[=.next_order]{.next_order()}}).}
 }
 \value{
 \code{NULL}, invisibly; \code{state} is updated.

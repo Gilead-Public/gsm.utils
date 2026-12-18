@@ -27,8 +27,9 @@ local package, by \code{pkg} itself, or by a package in \code{pkg}.}
 Only \code{Remotes} (and \verb{Config/Needs/*} references) for dependencies of \code{types}
 count, except for roots (\code{is_local}), whose \code{Remotes} apply anywhere in the
 tree. Gilead references to local packages are ignored. Gilead \code{Remotes} of
-roots for other packages are held until a followed dependency reaches that
-package (see \code{\link[=.release_pins]{.release_pins()}}). Non-Gilead \code{Remotes} of roots are filtered
-to needed packages when planning (see \code{\link[=.other_dep_refs]{.other_dep_refs()}}).
+roots for other packages are held until a followed dependency (or \code{pkg})
+reaches that package (see \code{\link[=.release_pins]{.release_pins()}}), but keep their place in the
+order found. Non-Gilead \code{Remotes} of roots are filtered to needed packages
+when planning (see \code{\link[=.other_dep_refs]{.other_dep_refs()}}).
 }
 \keyword{internal}

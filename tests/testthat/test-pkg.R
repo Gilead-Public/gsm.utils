@@ -867,3 +867,88 @@ test_that("pkg() applies root Remotes to indirect Gilead dependencies (#165)", {
     expect_equal(result$ref, expected)
   }
 })
+
+test_that("pkg() applies root Remotes to packages requested in pkg (#165)", {
+  local_fake_github(list(
+    "Gilead-Public/gsm.core@dev" = desc_text("gsm.core"),
+    "Gilead-Public/gsm.core#5" = desc_text("gsm.core")
+  ))
+  other <- local_pkg_dir(desc_text(
+    "gsm.other",
+    remotes = "Gilead-Public/gsm.core#5"
+  ))
+  refs <- c(paste0("local::", other), "Gilead-Public/gsm.core@dev")
+  for (pkgs in list(refs, rev(refs))) {
+    local_fake_pak()
+    result <- suppressMessages(pkg(pkgs, ask = FALSE))
+    expect_equal(
+      result$ref[result$package == "gsm.core"],
+      "Gilead-Public/gsm.core#5"
+    )
+  }
+})
+
+test_that("pkg() breaks ties between root Remotes in pkg order (#165)", {
+  local_fake_github(list(
+    "Gilead-Public/gsm.core@v1" = desc_text("gsm.core"),
+    "Gilead-Public/gsm.core@v2" = desc_text("gsm.core")
+  ))
+  pin <- local_pkg_dir(desc_text(
+    "gsm.pin",
+    remotes = "Gilead-Public/gsm.core@v1"
+  ))
+  dep <- local_pkg_dir(desc_text(
+    "gsm.dep",
+    imports = "gsm.core",
+    remotes = "Gilead-Public/gsm.core@v2"
+  ))
+  refs <- paste0("local::", c(pin, dep))
+  for (pkgs in list(refs, rev(refs))) {
+    local_fake_pak()
+    expect_warning(
+      result <- suppressMessages(pkg(pkgs, ask = FALSE)),
+      class = "gsm.utils-warning-pkg_conflict"
+    )
+    expected <- if (pkgs[[1]] == refs[[1]]) "@v1" else "@v2"
+    expect_equal(result$ref, paste0("Gilead-Public/gsm.core", expected))
+  }
+})
+
+test_that("pkg() follows dependency types regardless of pkg order (#165)", {
+  local_fake_github(list(
+    "Gilead-Public/gsm.kri@dev" = desc_text(
+      "gsm.kri",
+      imports = "gsm.core",
+      remotes = "Gilead-Public/gsm.core@dev"
+    ),
+    "Gilead-Public/gsm.core@dev" = desc_text(
+      "gsm.core",
+      imports = "cli",
+      suggests = "testthat"
+    )
+  ))
+  refs <- c("Gilead-Public/gsm.kri@dev", "Gilead-Public/gsm.core@dev")
+  for (pkgs in list(refs, rev(refs))) {
+    pak_calls <- local_fake_pak()
+    suppressMessages(pkg(
+      pkgs,
+      dependencies = list(
+        direct = "Imports",
+        indirect = c("Imports", "Suggests")
+      ),
+      ask = FALSE
+    ))
+    expect_setequal(pak_calls$calls[[1]]$pkg, c("cli", "testthat"))
+  }
+
+  pak_calls <- local_fake_pak()
+  suppressMessages(pkg(
+    refs[[2]],
+    dependencies = list(
+      direct = "Imports",
+      indirect = c("Imports", "Suggests")
+    ),
+    ask = FALSE
+  ))
+  expect_equal(pak_calls$calls[[1]]$pkg, "cli")
+})

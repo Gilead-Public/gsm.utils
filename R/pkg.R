@@ -785,11 +785,13 @@ NULL
   state$other_remotes <- .empty_other_remotes()
   state$descs <- list()
   state$failed <- character()
+  state$found <- 0L
   state$pins <- cbind(
     .parse_remote_refs(character()),
-    requested_by = character()
+    requested_by = character(),
+    order = integer()
   )
-  state$reached <- character()
+  state$reached <- state$gilead_roots
   for (root in roots) {
     .collect_root(state, root, dep_types$direct)
   }
@@ -880,9 +882,10 @@ NULL
 #' Only `Remotes` (and `Config/Needs/*` references) for dependencies of `types`
 #' count, except for roots (`is_local`), whose `Remotes` apply anywhere in the
 #' tree. Gilead references to local packages are ignored. Gilead `Remotes` of
-#' roots for other packages are held until a followed dependency reaches that
-#' package (see [.release_pins()]). Non-Gilead `Remotes` of roots are filtered
-#' to needed packages when planning (see [.other_dep_refs()]).
+#' roots for other packages are held until a followed dependency (or `pkg`)
+#' reaches that package (see [.release_pins()]), but keep their place in the
+#' order found. Non-Gilead `Remotes` of roots are filtered to needed packages
+#' when planning (see [.other_dep_refs()]).
 #'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
@@ -896,6 +899,7 @@ NULL
   if (is_local) {
     pins <- refs[gilead & !is_dep, , drop = FALSE]
     pins$requested_by <- rep_len(requested_by, nrow(pins))
+    pins$order <- .next_order(state, nrow(pins))
     state$pins <- rbind(state$pins, pins)
   }
   .add_candidates(
@@ -927,31 +931,46 @@ NULL
   }
   pins <- state$pins[release, , drop = FALSE]
   state$pins <- state$pins[!release, , drop = FALSE]
-  refs <- pins[setdiff(names(pins), "requested_by")]
+  refs <- pins[setdiff(names(pins), c("requested_by", "order"))]
   .add_candidates(
     state,
     .normalize_default_refs(refs),
     pins$requested_by,
-    TRUE
+    TRUE,
+    pins$order
   )
 }
 
 #' Record Gilead candidates
 #'
 #' @inheritParams .pkg-params
+#' @param order (`integer`) Positions in the order found, or `NULL` for the
+#'   next positions (see [.next_order()]).
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
-.add_candidates <- function(state, refs, requested_by, is_local) {
+.add_candidates <- function(state, refs, requested_by, is_local, order = NULL) {
   n <- nrow(refs)
   rows <- cbind(
     refs,
     requested_by = rep_len(requested_by, n),
     is_local = rep_len(is_local, n),
-    order = nrow(state$candidates) + seq_len(n),
+    order = order %||% .next_order(state, n),
     stringsAsFactors = FALSE
   )
   state$candidates <- rbind(state$candidates, rows)
   invisible()
+}
+
+#' Reserve positions in the order found
+#'
+#' @inheritParams .pkg-params
+#' @param n (`integer`) Number of positions.
+#' @returns An integer vector of `n` positions; `state` is updated.
+#' @keywords internal
+.next_order <- function(state, n) {
+  order <- state$found + seq_len(n)
+  state$found <- state$found + n
+  order
 }
 
 #' Record non-Gilead Remotes
@@ -1277,6 +1296,7 @@ NULL
   state$versions <- .parse_dep_field(NA, character())
   state$local_versions <- .parse_dep_field(NA, character())
   state$queue <- character()
+  state$queued <- character()
   state$needed_by <- list()
 
   for (root in roots) {
@@ -1337,8 +1357,9 @@ NULL
 
 #' Record needed packages
 #'
-#' New Gilead packages are queued so their own dependencies are found. Version
-#' requirements of non-Gilead packages are recorded.
+#' Gilead packages not yet followed as dependencies are queued so their own
+#' dependencies (of the indirect types) are found, even if they're also in
+#' `pkg`. Version requirements of non-Gilead packages are recorded.
 #'
 #' @inheritParams .pkg-params
 #' @param deps (`data.frame`) Needed packages, from [.dep_rows()].
@@ -1351,8 +1372,9 @@ NULL
     drop = FALSE
   ]
   is_gilead <- deps$package %in% names(state$descs)
-  new_gilead <- setdiff(deps$package[is_gilead], state$gilead)
-  state$gilead <- c(state$gilead, new_gilead)
+  new_gilead <- setdiff(deps$package[is_gilead], state$queued)
+  state$gilead <- union(state$gilead, new_gilead)
+  state$queued <- c(state$queued, new_gilead)
   state$queue <- c(state$queue, new_gilead)
   state$other <- union(state$other, deps$package[!is_gilead])
   state$versions <- rbind(state$versions, deps[!is_gilead, , drop = FALSE])
