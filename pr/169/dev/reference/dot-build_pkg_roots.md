@@ -1,6 +1,8 @@
 # Build roots for requested packages
 
-Build roots for requested packages
+`local::` packages only count as `"local"` roots if their `Remotes`
+include a Gilead reference; otherwise they're `"other"` roots, like
+non-Gilead packages.
 
 ## Usage
 

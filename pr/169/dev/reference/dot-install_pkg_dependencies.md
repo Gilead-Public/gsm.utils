@@ -33,7 +33,8 @@ Resolve and install dependencies for
 
 - ask:
 
-  (`boolean`) Whether to ask for confirmation before installing.
+  (`boolean`) Whether to list what will be installed and ask for
+  confirmation in the console before installing anything.
 
 - dependencies:
 

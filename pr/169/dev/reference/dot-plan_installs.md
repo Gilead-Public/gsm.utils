@@ -43,7 +43,9 @@ dependencies, but only if no version of it is installed yet.
 ## Value
 
 A list with `other_roots` (non-Gilead references from `pkg`), `deps`
-(non-Gilead dependency references), `gilead` (Gilead packages in
-installation order), and `installs` (packages to install without
-dependencies, in installation order; see
+(non-Gilead dependency references), `min_versions` (minimum versions of
+non-Gilead packages; see
+[`.min_versions()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-min_versions.md)),
+`gilead` (Gilead packages in installation order), and `installs`
+(packages to install without dependencies, in installation order; see
 [`.install_rows()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_rows.md)).

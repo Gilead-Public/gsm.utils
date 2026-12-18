@@ -48,7 +48,8 @@ pkg(
 
 - ask:
 
-  (`boolean`) Whether to ask for confirmation before installing.
+  (`boolean`) Whether to list what will be installed and ask for
+  confirmation in the console before installing anything.
 
 - dependencies:
 
@@ -75,80 +76,46 @@ package was already up to date). Has zero rows if the user cancels.
 
 ## Details
 
-### Collecting references
-
-Starting from the local package (when `pkg` is `NULL`) or the requested
-packages, `pkg()` reads the `Remotes` field of each `DESCRIPTION` and
-recursively fetches the `DESCRIPTION` of every referenced Gilead package
-from GitHub. As in
-[`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html),
-a `Remotes` entry is only considered when the package that lists it
-depends on the referenced package according to `dependencies`.
-
-The local package (or any `local::` package in `pkg`) is never installed
-from a remote reference, even if another package's `Remotes` requests
-it.
-
-GitHub is accessed with the gh package, so set the `GITHUB_PAT`
-environment variable (or configure gitcreds) to access private
-repositories and to avoid rate limits. `pkg()` requires the gh and pak
-packages, which are suggested (not imported) by gsm.utils.
-
 ### Choosing a winner
 
-For each Gilead package, references are ranked (highest first):
+`pkg()` follows `Remotes` through every Gilead package in the dependency
+tree. When more than one reference is requested for the same package,
+the highest-ranked one wins:
 
 1.  A pull request (`#123`) or specific `@` reference (other than
-    `@dev`, `@main`, or `@*release`) requested by the local package's
-    `DESCRIPTION` (or by `pkg` itself, or the `DESCRIPTION` of a package
-    in `pkg`). This always wins.
+    `@dev`, `@main`, or `@*release`) requested by the local package or
+    by `pkg`.
 
-2.  A pull request (`#123`) reference.
+2.  Any other pull request reference.
 
-3.  A specific `@` reference other than `@dev`, `@main`, or `@*release`.
+3.  Any other specific `@` reference.
 
 4.  `@dev`.
 
-5.  `@main` or `@*release`. These are treated as equivalent; when they
-    differ, the reference with the most recent commit wins.
+5.  `@main` or `@*release`, whichever has the most recent commit.
 
-A reference without `@` or `#` (such as `Gilead-Public/gsm.core`) points
-at the repository's default branch, which is looked up on GitHub. It is
-treated as `@dev` when the default branch is `dev` (so
-`Gilead-Public/gsm.core` and `Gilead-Public/gsm.core@dev` don't
-conflict), and as `@main` otherwise. If the default branch can't be
-found, the reference ranks with `@dev`.
+A reference without `@` or `#` means the repository's default branch, so
+it ranks as `@dev` or `@main`. If references tie, `pkg()` picks one (the
+highest-numbered pull request, or the first reference found) and warns
+about the conflict.
 
-When different references tie in tiers 1 through 4, the highest-numbered
-pull request wins if all are pull requests, and otherwise the first
-reference found wins. A warning describes the conflict. References whose
-`DESCRIPTION` can't be fetched only win if no alternative is available.
+The local package is never installed from a remote reference. If a
+Gilead dependency needs the local package and it isn't installed yet,
+the local copy is installed.
 
-### Installation
+### Messages
 
-Non-Gilead dependencies are installed with a single call to
-[`pak::pkg_install()`](https://pak.r-lib.org/reference/pkg_install.html),
-using `Remotes` from the local package and the winning Gilead references
-only. Plain package references (including non-Gilead packages in `pkg`)
-get the highest minimum (`>=`) version required by the dependencies that
-are installed (as `<package>@>=<version>`). Each winning Gilead
-reference is then installed with `dependencies = FALSE` in dependency
-order (so its own pinned Gilead references don't override the winners).
-Packages in `pkg` with `local::` references are installed the same way,
-in dependency order.
+At the end, `pkg()` reports which reference was installed for each
+Gilead package and, when there was a conflict, which others were
+requested. If an installation fails, the error says which Gilead
+packages were and weren't installed.
 
-When `pkg` is `NULL` and a Gilead dependency hard-depends on the local
-package (a circular dependency, such as a package that `Suggests` a
-Gilead package that `Imports` it), the local package is not installed
-unless it must be: if no version of it is installed, the local copy at
-`root` is installed with `dependencies = FALSE` before the packages that
-need it.
+### GitHub access
 
-A message at the end summarizes which reference was installed for each
-Gilead package (or whether it was already up to date), and which other
-references were requested when there was a conflict. If installing a
-Gilead or `local::` package fails, `pkg()` stops and reports which of
-those packages were already installed.
+`pkg()` reads `DESCRIPTION` files from GitHub with the gh package. Set
+the `GITHUB_PAT` environment variable (or configure gitcreds) to access
+private repositories and avoid rate limits. `pkg()` also needs the pak
+package.
 
 ## Examples
 

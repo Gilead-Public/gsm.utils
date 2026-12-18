@@ -65,7 +65,6 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-highest_pr.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-inform_gilead_install.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-inform_gilead_resolution.html</loc></url>
-<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_other_deps.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_pkg_dependencies.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_rows.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-install_without_deps.html</loc></url>
@@ -83,8 +82,10 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-need_root.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-normalize_default_refs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-order_gilead_installs.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-other_calls.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-other_dep_refs.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pak_install.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-pak_plan.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_dep_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_description.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-parse_description_text.html</loc></url>
@@ -96,6 +97,7 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-ref_package.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-ref_string.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-ref_type.html</loc></url>
+<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-requirements_ref.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_dep_types.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-resolve_gilead_winners.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-roots_field.html</loc></url>
@@ -103,7 +105,6 @@
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-shared-params.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-split_dep_field.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-warn_conflict.html</loc></url>
-<url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/dot-with_min_versions.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/emit_coverage_summary.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/empty_menu_metadata_table.html</loc></url>
 <url><loc>https://gilead-public.github.io/gsm.utils/dev/reference/ensure_pkgdown_components.html</loc></url>
