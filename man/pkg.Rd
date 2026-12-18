@@ -27,7 +27,8 @@ latest available versions. Defaults to \code{TRUE} when \code{pkg} is \code{NULL
 \code{FALSE} otherwise, matching \code{\link[pak:pak]{pak::pak()}}. Winning Gilead references are
 always installed at their current commit.}
 
-\item{ask}{(\code{boolean}) Whether to ask for confirmation before installing.}
+\item{ask}{(\code{boolean}) Whether to list what will be installed and ask for
+confirmation in the console before installing anything.}
 
 \item{dependencies}{Dependency types to install for the local package or the
 packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}}: \code{NA}
@@ -55,73 +56,43 @@ same package, which causes \code{\link[pak:pak]{pak::pak()}} to fail. \code{pkg(
 request, picks a single "winner" per package, and installs the winners.
 }
 \details{
-\subsection{Collecting references}{
-
-Starting from the local package (when \code{pkg} is \code{NULL}) or the requested
-packages, \code{pkg()} reads the \code{Remotes} field of each \code{DESCRIPTION} and
-recursively fetches the \code{DESCRIPTION} of every referenced Gilead package from
-GitHub. As in \code{\link[pak:pkg_install]{pak::pkg_install()}}, a \code{Remotes} entry is only considered when
-the package that lists it depends on the referenced package according to
-\code{dependencies}.
-
-The local package (or any \verb{local::} package in \code{pkg}) is never installed from
-a remote reference, even if another package's \code{Remotes} requests it.
-
-GitHub is accessed with the gh package, so set the \code{GITHUB_PAT} environment
-variable (or configure gitcreds) to access private repositories and to avoid
-rate limits. \code{pkg()} requires the gh and pak packages, which are suggested
-(not imported) by gsm.utils.
-}
-
 \subsection{Choosing a winner}{
 
-For each Gilead package, references are ranked (highest first):
+\code{pkg()} follows \code{Remotes} through every Gilead package in the dependency
+tree. When more than one reference is requested for the same package, the
+highest-ranked one wins:
 \enumerate{
 \item A pull request (\verb{#123}) or specific \code{@} reference (other than \verb{@dev},
-\verb{@main}, or \verb{@*release}) requested by the local package's \code{DESCRIPTION}
-(or by \code{pkg} itself, or the \code{DESCRIPTION} of a package in \code{pkg}). This
-always wins.
-\item A pull request (\verb{#123}) reference.
-\item A specific \code{@} reference other than \verb{@dev}, \verb{@main}, or \verb{@*release}.
+\verb{@main}, or \verb{@*release}) requested by the local package or by \code{pkg}.
+\item Any other pull request reference.
+\item Any other specific \code{@} reference.
 \item \verb{@dev}.
-\item \verb{@main} or \verb{@*release}. These are treated as equivalent; when they differ,
-the reference with the most recent commit wins.
+\item \verb{@main} or \verb{@*release}, whichever has the most recent commit.
 }
 
-A reference without \code{@} or \verb{#} (such as \code{Gilead-Public/gsm.core}) points at
-the repository's default branch, which is looked up on GitHub. It is treated
-as \verb{@dev} when the default branch is \code{dev} (so \code{Gilead-Public/gsm.core} and
-\code{Gilead-Public/gsm.core@dev} don't conflict), and as \verb{@main} otherwise. If
-the default branch can't be found, the reference ranks with \verb{@dev}.
+A reference without \code{@} or \verb{#} means the repository's default branch, so it
+ranks as \verb{@dev} or \verb{@main}. If references tie, \code{pkg()} picks one (the
+highest-numbered pull request, or the first reference found) and warns about
+the conflict.
 
-When different references tie in tiers 1 through 4, the highest-numbered pull
-request wins if all are pull requests, and otherwise the first reference
-found wins. A warning describes the conflict. References whose \code{DESCRIPTION}
-can't be fetched only win if no alternative is available.
+The local package is never installed from a remote reference. If a Gilead
+dependency needs the local package and it isn't installed yet, the local copy
+is installed.
 }
 
-\subsection{Installation}{
+\subsection{Messages}{
 
-Non-Gilead dependencies are installed with a single call to
-\code{\link[pak:pkg_install]{pak::pkg_install()}}, using \code{Remotes} from the local package and the winning
-Gilead references only. Plain package references (including non-Gilead
-packages in \code{pkg}) get the highest minimum (\code{>=}) version required by the
-dependencies that are installed (as \verb{<package>@>=<version>}). Each winning Gilead reference is then installed with
-\code{dependencies = FALSE} in dependency order (so its own pinned Gilead
-references don't override the winners). Packages in \code{pkg} with \verb{local::}
-references are installed the same way, in dependency order.
+At the end, \code{pkg()} reports which reference was installed for each Gilead
+package and, when there was a conflict, which others were requested. If an
+installation fails, the error says which Gilead packages were and weren't
+installed.
+}
 
-When \code{pkg} is \code{NULL} and a Gilead dependency hard-depends on the local
-package (a circular dependency, such as a package that \code{Suggests} a Gilead
-package that \code{Imports} it), the local package is not installed unless it must
-be: if no version of it is installed, the local copy at \code{root} is installed
-with \code{dependencies = FALSE} before the packages that need it.
+\subsection{GitHub access}{
 
-A message at the end summarizes which reference was installed for each Gilead
-package (or whether it was already up to date), and which other references
-were requested when there was a conflict. If installing a Gilead or \verb{local::}
-package fails, \code{pkg()} stops and reports which of those packages were
-already installed.
+\code{pkg()} reads \code{DESCRIPTION} files from GitHub with the gh package. Set the
+\code{GITHUB_PAT} environment variable (or configure gitcreds) to access private
+repositories and avoid rate limits. \code{pkg()} also needs the pak package.
 }
 }
 \examples{

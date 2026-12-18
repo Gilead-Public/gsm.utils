@@ -9,70 +9,40 @@
 #'
 #' @details
 #'
-#' ## Collecting references
-#'
-#' Starting from the local package (when `pkg` is `NULL`) or the requested
-#' packages, `pkg()` reads the `Remotes` field of each `DESCRIPTION` and
-#' recursively fetches the `DESCRIPTION` of every referenced Gilead package from
-#' GitHub. As in [pak::pkg_install()], a `Remotes` entry is only considered when
-#' the package that lists it depends on the referenced package according to
-#' `dependencies`.
-#'
-#' The local package (or any `local::` package in `pkg`) is never installed from
-#' a remote reference, even if another package's `Remotes` requests it.
-#'
-#' GitHub is accessed with the gh package, so set the `GITHUB_PAT` environment
-#' variable (or configure gitcreds) to access private repositories and to avoid
-#' rate limits. `pkg()` requires the gh and pak packages, which are suggested
-#' (not imported) by gsm.utils.
-#'
 #' ## Choosing a winner
 #'
-#' For each Gilead package, references are ranked (highest first):
+#' `pkg()` follows `Remotes` through every Gilead package in the dependency
+#' tree. When more than one reference is requested for the same package, the
+#' highest-ranked one wins:
 #'
 #' 1. A pull request (`#123`) or specific `@` reference (other than `@dev`,
-#'    `@main`, or `@*release`) requested by the local package's `DESCRIPTION`
-#'    (or by `pkg` itself, or the `DESCRIPTION` of a package in `pkg`). This
-#'    always wins.
-#' 2. A pull request (`#123`) reference.
-#' 3. A specific `@` reference other than `@dev`, `@main`, or `@*release`.
+#'    `@main`, or `@*release`) requested by the local package or by `pkg`.
+#' 2. Any other pull request reference.
+#' 3. Any other specific `@` reference.
 #' 4. `@dev`.
-#' 5. `@main` or `@*release`. These are treated as equivalent; when they differ,
-#'    the reference with the most recent commit wins.
+#' 5. `@main` or `@*release`, whichever has the most recent commit.
 #'
-#' A reference without `@` or `#` (such as `Gilead-Public/gsm.core`) points at
-#' the repository's default branch, which is looked up on GitHub. It is treated
-#' as `@dev` when the default branch is `dev` (so `Gilead-Public/gsm.core` and
-#' `Gilead-Public/gsm.core@dev` don't conflict), and as `@main` otherwise. If
-#' the default branch can't be found, the reference ranks with `@dev`.
+#' A reference without `@` or `#` means the repository's default branch, so it
+#' ranks as `@dev` or `@main`. If references tie, `pkg()` picks one (the
+#' highest-numbered pull request, or the first reference found) and warns about
+#' the conflict.
 #'
-#' When different references tie in tiers 1 through 4, the highest-numbered pull
-#' request wins if all are pull requests, and otherwise the first reference
-#' found wins. A warning describes the conflict. References whose `DESCRIPTION`
-#' can't be fetched only win if no alternative is available.
+#' The local package is never installed from a remote reference. If a Gilead
+#' dependency needs the local package and it isn't installed yet, the local copy
+#' is installed.
 #'
-#' ## Installation
+#' ## Messages
 #'
-#' Non-Gilead dependencies are installed with a single call to
-#' [pak::pkg_install()], using `Remotes` from the local package and the winning
-#' Gilead references only. Plain package references (including non-Gilead
-#' packages in `pkg`) get the highest minimum (`>=`) version required by the
-#' dependencies that are installed (as `<package>@>=<version>`). Each winning Gilead reference is then installed with
-#' `dependencies = FALSE` in dependency order (so its own pinned Gilead
-#' references don't override the winners). Packages in `pkg` with `local::`
-#' references are installed the same way, in dependency order.
+#' At the end, `pkg()` reports which reference was installed for each Gilead
+#' package and, when there was a conflict, which others were requested. If an
+#' installation fails, the error says which Gilead packages were and weren't
+#' installed.
 #'
-#' When `pkg` is `NULL` and a Gilead dependency hard-depends on the local
-#' package (a circular dependency, such as a package that `Suggests` a Gilead
-#' package that `Imports` it), the local package is not installed unless it must
-#' be: if no version of it is installed, the local copy at `root` is installed
-#' with `dependencies = FALSE` before the packages that need it.
+#' ## GitHub access
 #'
-#' A message at the end summarizes which reference was installed for each Gilead
-#' package (or whether it was already up to date), and which other references
-#' were requested when there was a conflict. If installing a Gilead or `local::`
-#' package fails, `pkg()` stops and reports which of those packages were
-#' already installed.
+#' `pkg()` reads `DESCRIPTION` files from GitHub with the gh package. Set the
+#' `GITHUB_PAT` environment variable (or configure gitcreds) to access private
+#' repositories and avoid rate limits. `pkg()` also needs the pak package.
 #'
 #' @param pkg (`character`) Package references to install, using the same syntax
 #'   as [pak::pkg_install()]. If `NULL` (default), installs the development
@@ -84,7 +54,8 @@
 #'   latest available versions. Defaults to `TRUE` when `pkg` is `NULL` and
 #'   `FALSE` otherwise, matching [pak::pak()]. Winning Gilead references are
 #'   always installed at their current commit.
-#' @param ask (`boolean`) Whether to ask for confirmation before installing.
+#' @param ask (`boolean`) Whether to list what will be installed and ask for
+#'   confirmation in the console before installing anything.
 #' @param dependencies Dependency types to install for the local package or the
 #'   packages in `pkg`. Accepts the same values as [pak::pkg_install()]: `NA`
 #'   (hard dependencies), `TRUE` (hard dependencies plus `Suggests`), `FALSE`,
@@ -571,13 +542,21 @@ NULL
 
 #' Build roots for requested packages
 #'
+#' `local::` packages only count as `"local"` roots if their `Remotes` include
+#' a Gilead reference; otherwise they're `"other"` roots, like non-Gilead
+#' packages.
+#'
 #' @inheritParams pkg
 #' @returns A list of roots with `kind` `"local"`, `"gilead"`, or `"other"`.
 #' @keywords internal
 .build_pkg_roots <- function(pkg) {
   purrr::map(pkg, function(ref) {
     if (startsWith(ref, "local::")) {
-      return(.local_root(sub("^local::", "", ref), install_ref = ref))
+      root <- .local_root(sub("^local::", "", ref), install_ref = ref)
+      if (any(.parse_remote_refs(root$desc$remotes)$gilead)) {
+        return(root)
+      }
+      return(list(kind = "other", package = root$package, install_ref = ref))
     }
     parsed <- .parse_remote_refs(ref)
     if (parsed$gilead) {
@@ -1098,9 +1077,10 @@ NULL
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
 #' @returns A list with `other_roots` (non-Gilead references from `pkg`),
-#'   `deps` (non-Gilead dependency references), `gilead` (Gilead packages in
-#'   installation order), and `installs` (packages to install without
-#'   dependencies, in installation order; see [.install_rows()]).
+#'   `deps` (non-Gilead dependency references), `min_versions` (minimum
+#'   versions of non-Gilead packages; see [.min_versions()]), `gilead` (Gilead
+#'   packages in installation order), and `installs` (packages to install
+#'   without dependencies, in installation order; see [.install_rows()]).
 #' @keywords internal
 .plan_installs <- function(roots, tree, resolved, dep_types, lib) {
   descs <- purrr::map(
@@ -1126,17 +1106,12 @@ NULL
     drop = FALSE
   ]
   list(
-    other_roots = .with_min_versions(
-      .roots_field(roots, "other", "install_ref"),
-      needs$min_versions
+    other_roots = .roots_field(roots, "other", "install_ref"),
+    deps = .other_dep_refs(
+      setdiff(needs$other, .roots_field(roots, "other")),
+      other_remotes
     ),
-    deps = .with_min_versions(
-      .other_dep_refs(
-        setdiff(needs$other, .roots_field(roots, "other")),
-        other_remotes
-      ),
-      needs$min_versions
-    ),
+    min_versions = needs$min_versions,
     gilead = installs$package[installs$kind == "gilead"],
     installs = installs
   )
@@ -1347,22 +1322,36 @@ NULL
   versions[unique(deps$package)]
 }
 
-#' Add minimum versions to package references
+#' Write a DESCRIPTION that requires minimum versions
 #'
-#' Only plain package references (optionally with a `cran::`, `bioc::`, or
-#' `standard::` prefix) are changed, to `<ref>@>=<version>`.
+#' pak doesn't support version ranges in references (such as `pkg@>=1.0.0`),
+#' but it does respect version requirements of a `deps::` reference.
 #'
-#' @param refs (`character`) Package references.
+#' @param refs (`character`) Package references in one pak call.
 #' @param min_versions (`character`) Minimum versions, named by package, from
 #'   [.min_versions()].
-#' @returns `refs`, with version requirements added.
+#' @param dir (`string`) Directory to write the `DESCRIPTION` to.
+#' @returns A `deps::` reference, or `NULL` if no package in `refs` has a
+#'   minimum version.
 #' @keywords internal
-.with_min_versions <- function(refs, min_versions) {
-  package <- .parse_remote_refs(refs)$package
-  plain <- grepl("^((cran|bioc|standard)::)?[A-Za-z][A-Za-z0-9.]*$", refs) &
-    package %in% names(min_versions)
-  refs[plain] <- paste0(refs[plain], "@>=", min_versions[package[plain]])
-  refs
+.requirements_ref <- function(refs, min_versions, dir) {
+  packages <- intersect(.parse_remote_refs(refs)$package, names(min_versions))
+  if (!length(packages)) {
+    return(NULL)
+  }
+  fs::dir_create(dir)
+  writeLines(
+    c(
+      "Package: gsm.utils.requirements",
+      "Version: 0.0.0",
+      paste0(
+        "Imports: ",
+        paste0(packages, " (>= ", min_versions[packages], ")", collapse = ", ")
+      )
+    ),
+    fs::path(dir, "DESCRIPTION")
+  )
+  paste0("deps::", dir)
 }
 
 #' Order packages so dependencies are installed first
@@ -1426,11 +1415,16 @@ readline <- NULL
 #'   if the user cancelled.
 #' @keywords internal
 .run_install_plan <- function(plan, lib, upgrade, ask, dependencies) {
-  .install_other_deps(plan, lib, upgrade, ask, dependencies)
-  installs <- plan$installs
-  if (ask && nrow(installs) && !.confirm_installs(installs$ref)) {
+  dir <- tempfile("pkg-requirements-")
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  calls <- .other_calls(plan, dependencies, dir)
+  if (ask && !.confirm_installs(calls, plan$installs$ref, lib, upgrade)) {
     return(NULL)
   }
+  for (call in calls) {
+    .pak_install(call$pkg, lib, upgrade, FALSE, call$dependencies)
+  }
+  installs <- plan$installs
   status <- purrr::set_names(
     rep(NA_character_, nrow(installs)),
     installs$package
@@ -1465,35 +1459,97 @@ readline <- NULL
   )
 }
 
-#' Install non-Gilead packages
+#' Plan pak calls for non-Gilead packages
 #'
 #' Non-Gilead dependencies are installed in one call. Non-Gilead packages from
-#' `pkg` join that call unless they need different `dependencies`.
+#' `pkg` join that call unless they need different `dependencies`. Each call
+#' includes a `deps::` reference for minimum versions (see
+#' [.requirements_ref()]) if needed.
 #'
 #' @inheritParams .pkg-params
 #' @inheritParams pkg
-#' @returns `NULL`, invisibly.
+#' @param dir (`string`) Directory for the `DESCRIPTION` files of
+#'   [.requirements_ref()].
+#' @returns A list of calls, each a list with `pkg` and `dependencies`.
 #' @keywords internal
-.install_other_deps <- function(plan, lib, upgrade, ask, dependencies) {
+.other_calls <- function(plan, dependencies, dir) {
   same_deps <- identical(dependencies, NA)
-  first_call <- c(if (same_deps) plan$other_roots, plan$deps)
-  if (length(first_call)) {
-    .pak_install(first_call, lib, upgrade, ask, NA)
-  }
-  if (!same_deps && length(plan$other_roots)) {
-    .pak_install(plan$other_roots, lib, upgrade, ask, dependencies)
-  }
-  invisible()
+  calls <- list(
+    list(
+      pkg = c(if (same_deps) plan$other_roots, plan$deps),
+      dependencies = NA
+    ),
+    list(pkg = if (!same_deps) plan$other_roots, dependencies = dependencies)
+  )
+  calls <- purrr::keep(calls, function(call) length(call$pkg) > 0)
+  purrr::imap(calls, function(call, i) {
+    requirements <- .requirements_ref(
+      call$pkg,
+      plan$min_versions,
+      fs::path(dir, i)
+    )
+    call$pkg <- c(call$pkg, requirements)
+    call
+  })
 }
 
-#' Confirm installation of packages without dependencies
+#' Find the packages pak would install or update
 #'
-#' @param refs (`character`) References to install.
+#' Resolves the packages with [pak::lockfile_create()], without installing
+#' anything.
+#'
+#' @inheritParams pkg
+#' @returns A character vector of packages that aren't already installed in
+#'   `lib` at the version pak would choose.
+#' @keywords internal
+.pak_plan <- function(pkg, lib, upgrade, dependencies) {
+  lockfile <- tempfile(fileext = ".lock")
+  on.exit(unlink(lockfile))
+  suppressMessages(pak::lockfile_create(
+    pkg,
+    lockfile = lockfile,
+    lib = lib,
+    upgrade = upgrade,
+    dependencies = dependencies
+  ))
+  packages <- jsonlite::read_json(lockfile)$packages
+  packages <- purrr::keep(packages, function(p) {
+    !p$type %in% c("installed", "deps")
+  })
+  unique(purrr::map_chr(packages, "package"))
+}
+
+#' Confirm the installation plan
+#'
+#' Doesn't ask if there's nothing to install.
+#'
+#' @param calls (`list`) pak calls for non-Gilead packages, from
+#'   [.other_calls()].
+#' @param refs (`character`) Gilead and local references to install without
+#'   dependencies.
+#' @inheritParams pkg
 #' @returns `TRUE` if the user wants to continue.
 #' @keywords internal
-.confirm_installs <- function(refs) {
+.confirm_installs <- function(calls, refs, lib, upgrade) {
+  other <- purrr::map(calls, function(call) {
+    .pak_plan(call$pkg, lib, upgrade, call$dependencies)
+  })
+  n_other <- length(unique(unlist(other)))
+  if (!n_other && !length(refs)) {
+    return(TRUE)
+  }
+  parts <- c(
+    if (n_other) cli::pluralize("{n_other} non-Gilead dependenc{?y/ies}"),
+    if (length(refs)) {
+      cli::pluralize("th{?is/ese} {length(refs)} gsm package{?s}")
+    }
+  )
   cli::cli_inform(c(
-    "Will install th{?is/ese} {length(refs)} gsm package version{?s}:",
+    paste0(
+      "Will install ",
+      paste(parts, collapse = " and "),
+      if (length(refs)) ":" else "."
+    ),
     purrr::set_names(refs, rep("*", length(refs)))
   ))
   if (.ask_to_continue("Do you want to continue")) {

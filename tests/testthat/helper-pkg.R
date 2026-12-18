@@ -71,10 +71,21 @@ local_fake_github <- function(
 local_fake_pak <- function(status = list(), env = parent.frame()) {
   calls <- new.env()
   calls$calls <- list()
+  calls$plans <- list()
+  split_refs <- function(pkg) {
+    is_req <- startsWith(pkg, "deps::")
+    requires <- purrr::map_chr(sub("^deps::", "", pkg[is_req]), function(dir) {
+      read.dcf(fs::path(dir, "DESCRIPTION"), fields = "Imports")[[1]]
+    })
+    list(pkg = pkg[!is_req], requires = if (length(requires)) requires)
+  }
   local_mocked_bindings(
     pkg_install = function(pkg, lib, upgrade, ask, dependencies) {
+      refs <- split_refs(pkg)
+      pkg <- refs$pkg
       calls$calls[[length(calls$calls) + 1]] <- list(
         pkg = pkg,
+        requires = refs$requires,
         upgrade = upgrade,
         ask = ask,
         dependencies = dependencies
@@ -85,6 +96,29 @@ local_fake_pak <- function(status = list(), env = parent.frame()) {
       }
       cli::cli_inform(c("v" = "pak installed {.val {pkg}}."))
       data.frame(package = .parse_remote_refs(pkg)$package, lib_status)
+    },
+    lockfile_create = function(pkg, lockfile, lib, upgrade, dependencies) {
+      refs <- split_refs(pkg)
+      calls$plans[[length(calls$plans) + 1]] <- list(
+        pkg = refs$pkg,
+        requires = refs$requires,
+        dependencies = dependencies
+      )
+      packages <- purrr::map(pkg, function(ref) {
+        type <- if (startsWith(ref, "deps::")) {
+          "deps"
+        } else if (identical(status[[ref]], "current")) {
+          "installed"
+        } else {
+          "standard"
+        }
+        list(package = .parse_remote_refs(ref)$package, type = type)
+      })
+      jsonlite::write_json(
+        list(packages = packages),
+        lockfile,
+        auto_unbox = TRUE
+      )
     },
     .package = "pak",
     .env = env

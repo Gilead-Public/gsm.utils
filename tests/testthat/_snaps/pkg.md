@@ -14,7 +14,7 @@
     Code
       result <- pkg(root = dir, ask = FALSE)
     Message
-      v pak installed "cli", "testthat", "tidyverse/dplyr", and "rlang@>=1.1.0".
+      v pak installed "cli", "testthat", "tidyverse/dplyr", and "rlang".
       ! gsm.core: installed "Gilead-Public/gsm.core@my-fix" (requested by gsm.local (local)). Also requested: Gilead-Public/gsm.core@dev (requested by Gilead-Public/gsm.reporting@dev); Gilead-Public/gsm.core#7 (requested by Gilead-Public/gsm.mapping@dev).
       v gsm.mapping: "Gilead-Public/gsm.mapping@dev" is already up to date (requested by Gilead-Public/gsm.reporting@dev).
       v gsm.reporting: installed "Gilead-Public/gsm.reporting@dev" (requested by gsm.local (local)).
@@ -24,7 +24,7 @@
     Code
       pkg("Gilead-Public/gsm.kri#4", ask = FALSE)
     Message
-      v pak installed "purrr", "glue@>=1.6.0", and "rlang".
+      v pak installed "purrr", "glue", and "rlang".
     Condition
       Error:
       ! Can't install "Gilead-Public/gsm.kri#4".
@@ -33,13 +33,31 @@
       Caused by error in `pak::pkg_install()`:
       ! Failed to build.
 
-# pkg() asks once before installing Gilead packages (#165)
+# pkg() asks once before installing anything (#165)
 
     Code
       result <- pkg(root = dir, ask = TRUE)
     Message
-      Will install this 1 gsm package version:
+      Will install this 1 gsm package:
       * Gilead-Public/gsm.core@dev
+      x Installation cancelled.
+
+---
+
+    Code
+      pkg(c("Gilead-Public/gsm.core@dev", "glue", "cli"), dependencies = TRUE, ask = TRUE)
+    Message
+      Will install 3 non-Gilead dependencies and these 2 gsm packages:
+      * Gilead-Public/gsm.core@dev
+      * Gilead-Public/gsm.mapping@dev
+      x Installation cancelled.
+
+---
+
+    Code
+      pkg("glue", ask = TRUE)
+    Message
+      Will install 1 non-Gilead dependency.
       x Installation cancelled.
 
 # pkg() installs the local package only if a dependency needs it (#165)

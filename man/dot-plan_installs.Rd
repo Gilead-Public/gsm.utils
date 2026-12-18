@@ -22,9 +22,10 @@ entry of \code{\link[=.libPaths]{.libPaths()}}.}
 }
 \value{
 A list with \code{other_roots} (non-Gilead references from \code{pkg}),
-\code{deps} (non-Gilead dependency references), \code{gilead} (Gilead packages in
-installation order), and \code{installs} (packages to install without
-dependencies, in installation order; see \code{\link[=.install_rows]{.install_rows()}}).
+\code{deps} (non-Gilead dependency references), \code{min_versions} (minimum
+versions of non-Gilead packages; see \code{\link[=.min_versions]{.min_versions()}}), \code{gilead} (Gilead
+packages in installation order), and \code{installs} (packages to install
+without dependencies, in installation order; see \code{\link[=.install_rows]{.install_rows()}}).
 }
 \description{
 Local packages are never installed from a remote reference. When \code{pkg} is

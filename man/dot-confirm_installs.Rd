@@ -2,17 +2,29 @@
 % Please edit documentation in R/pkg.R
 \name{.confirm_installs}
 \alias{.confirm_installs}
-\title{Confirm installation of packages without dependencies}
+\title{Confirm the installation plan}
 \usage{
-.confirm_installs(refs)
+.confirm_installs(calls, refs, lib, upgrade)
 }
 \arguments{
-\item{refs}{(\code{character}) References to install.}
+\item{calls}{(\code{list}) pak calls for non-Gilead packages, from
+\code{\link[=.other_calls]{.other_calls()}}.}
+
+\item{refs}{(\code{character}) Gilead and local references to install without
+dependencies.}
+
+\item{lib}{(\code{string}) Library to install packages into. Defaults to the first
+entry of \code{\link[=.libPaths]{.libPaths()}}.}
+
+\item{upgrade}{(\code{boolean}) Whether to upgrade non-Gilead packages to their
+latest available versions. Defaults to \code{TRUE} when \code{pkg} is \code{NULL} and
+\code{FALSE} otherwise, matching \code{\link[pak:pak]{pak::pak()}}. Winning Gilead references are
+always installed at their current commit.}
 }
 \value{
 \code{TRUE} if the user wants to continue.
 }
 \description{
-Confirm installation of packages without dependencies
+Doesn't ask if there's nothing to install.
 }
 \keyword{internal}

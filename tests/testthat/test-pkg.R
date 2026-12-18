@@ -120,13 +120,18 @@ test_that(".parse_description_text() extracts deps and remotes (#165)", {
     c(gsm.core = "1.2.0", testthat = "3.0.0")
   )
   expect_length(.min_versions(desc$deps[0, ]), 0)
-  expect_equal(
-    .with_min_versions(
-      c("gsm.core", "cran::testthat", "r-lib/testthat", "cli"),
-      .min_versions(desc$deps)
-    ),
-    c("gsm.core@>=1.2.0", "cran::testthat@>=3.0.0", "r-lib/testthat", "cli")
+  dir <- withr::local_tempdir()
+  ref <- .requirements_ref(
+    c("gsm.core", "r-lib/testthat", "cli"),
+    .min_versions(desc$deps),
+    fs::path(dir, "1")
   )
+  expect_equal(ref, paste0("deps::", fs::path(dir, "1")))
+  expect_equal(
+    read.dcf(fs::path(dir, "1", "DESCRIPTION"), fields = "Imports")[[1]],
+    "gsm.core (>= 1.2.0), testthat (>= 3.0.0)"
+  )
+  expect_null(.requirements_ref("cli", .min_versions(desc$deps), dir))
   expect_equal(
     desc$remotes,
     c("gsm.core=Gilead-Public/gsm.core@dev", "r-lib/cli")
@@ -296,8 +301,9 @@ test_that("pkg() installs local dev deps with Gilead-aware resolution (#165)", {
   calls <- pak_calls$calls
   expect_setequal(
     calls[[1]]$pkg,
-    c("cli", "testthat", "tidyverse/dplyr", "rlang@>=1.1.0")
+    c("cli", "testthat", "tidyverse/dplyr", "rlang")
   )
+  expect_equal(calls[[1]]$requires, "rlang (>= 1.1.0)")
   expect_identical(calls[[1]]$dependencies, NA)
   expect_true(calls[[1]]$upgrade)
   expect_equal(
@@ -333,7 +339,11 @@ test_that("pkg() resolves Gilead deps of requested packages (#165)", {
   calls <- pak_calls$calls
   expect_equal(
     purrr::map(calls[1:2], "pkg"),
-    list(c("purrr", "rlang"), "glue@>=1.6.0")
+    list(c("purrr", "rlang"), "glue")
+  )
+  expect_equal(
+    purrr::map(calls[1:2], "requires"),
+    list(NULL, "glue (>= 1.6.0)")
   )
   expect_equal(purrr::map(calls[1:2], "dependencies"), list(NA, TRUE))
   expect_false(calls[[1]]$upgrade)
@@ -358,6 +368,13 @@ test_that("pkg() installs local:: requests in dependency order (#165)", {
     purrr::map_chr(pak_calls$calls, "pkg"),
     c("Gilead-Public/gsm.core@dev", paste0("local::", dir))
   )
+
+  other_dir <- local_pkg_dir(desc_text("foo", imports = "gsm.core"))
+  pak_calls <- local_fake_pak()
+  result <- suppressMessages(pkg(paste0("local::", other_dir), ask = FALSE))
+  expect_equal(pak_calls$calls[[1]]$pkg, paste0("local::", other_dir))
+  expect_length(pak_calls$calls, 1)
+  expect_equal(nrow(result), 0)
 })
 
 test_that("pkg() warns and continues when a DESCRIPTION can't be fetched (#165)", {
@@ -372,7 +389,7 @@ test_that("pkg() warns and continues when a DESCRIPTION can't be fetched (#165)"
   expect_equal(pak_calls$calls[[1]]$pkg, "Gilead-Public/gsm.core@dev")
 })
 
-test_that("pkg() asks once before installing Gilead packages (#165)", {
+test_that("pkg() asks once before installing anything (#165)", {
   dir <- local_core_fixture()
   pak_calls <- local_fake_pak()
   prompts <- character()
@@ -402,6 +419,34 @@ test_that("pkg() asks once before installing Gilead packages (#165)", {
     expect_equal(pak_calls$calls[[1]]$pkg, "Gilead-Public/gsm.core@dev")
   }
   expect_length(answers, 0)
+
+  prompts <- character()
+  local_mocked_bindings(readline = function(prompt) {
+    prompts <<- c(prompts, prompt)
+    "n"
+  })
+  local_dependencies_fixture()
+  pak_calls <- local_fake_pak(status = list(rlang = "current"))
+  expect_snapshot(
+    pkg(
+      c("Gilead-Public/gsm.core@dev", "glue", "cli"),
+      dependencies = TRUE,
+      ask = TRUE
+    )
+  )
+  expect_length(pak_calls$calls, 0)
+  expect_equal(
+    purrr::map(pak_calls$plans, "dependencies"),
+    list(NA, TRUE)
+  )
+  expect_snapshot(pkg("glue", ask = TRUE))
+  expect_length(prompts, 2)
+
+  pak_calls <- local_fake_pak(status = list(glue = "current"))
+  suppressMessages(pkg("glue", ask = TRUE))
+  expect_length(prompts, 2)
+  expect_equal(pak_calls$calls[[1]]$pkg, "glue")
+  expect_false(pak_calls$calls[[1]]$ask)
 })
 
 test_that("pkg() requires gh, pak and a DESCRIPTION (#165)", {

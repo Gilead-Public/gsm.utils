@@ -17,7 +17,8 @@ latest available versions. Defaults to \code{TRUE} when \code{pkg} is \code{NULL
 \code{FALSE} otherwise, matching \code{\link[pak:pak]{pak::pak()}}. Winning Gilead references are
 always installed at their current commit.}
 
-\item{ask}{(\code{boolean}) Whether to ask for confirmation before installing.}
+\item{ask}{(\code{boolean}) Whether to list what will be installed and ask for
+confirmation in the console before installing anything.}
 
 \item{dependencies}{Dependency types to install for the local package or the
 packages in \code{pkg}. Accepts the same values as \code{\link[pak:pkg_install]{pak::pkg_install()}}: \code{NA}

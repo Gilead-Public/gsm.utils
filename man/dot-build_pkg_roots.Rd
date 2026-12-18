@@ -16,6 +16,8 @@ dependencies of the local package at \code{root}, like
 A list of roots with \code{kind} \code{"local"}, \code{"gilead"}, or \code{"other"}.
 }
 \description{
-Build roots for requested packages
+\verb{local::} packages only count as \code{"local"} roots if their \code{Remotes} include
+a Gilead reference; otherwise they're \code{"other"} roots, like non-Gilead
+packages.
 }
 \keyword{internal}
