@@ -1,10 +1,11 @@
 # Plan pak calls for non-Gilead packages
 
 Non-Gilead dependencies are installed in one call. Non-Gilead packages
-from `pkg` join that call unless they need different `dependencies`.
-Each call includes a `deps::` reference for minimum versions (see
+from `pkg` join that call unless they need different `dependencies`. The
+first call includes a `deps::` reference for minimum versions of
+packages in either call (see
 [`.requirements_ref()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-requirements_ref.md))
-if needed.
+if needed, since it follows hard dependencies.
 
 ## Usage
 
@@ -31,7 +32,7 @@ if needed.
 
 - dir:
 
-  (`string`) Directory for the `DESCRIPTION` files of
+  (`string`) Directory for the `DESCRIPTION` file of
   [`.requirements_ref()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-requirements_ref.md).
 
 ## Value

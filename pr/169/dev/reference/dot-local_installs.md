@@ -5,7 +5,7 @@ Choose local packages to install
 ## Usage
 
 ``` r
-.local_installs(roots, needed_by, lib)
+.local_installs(roots, needed_by, min_versions, lib)
 ```
 
 ## Arguments
@@ -22,6 +22,12 @@ Choose local packages to install
   (`list`) Gilead packages that need each local package, from
   [`.collect_needs()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-collect_needs.md).
 
+- min_versions:
+
+  (`character`) Minimum versions of local packages, named by package,
+  from
+  [`.collect_needs()`](https://gilead-public.github.io/gsm.utils/dev/reference/dot-collect_needs.md).
+
 - lib:
 
   (`string`) Library to install packages into. Defaults to the first
@@ -30,4 +36,5 @@ Choose local packages to install
 ## Value
 
 The local roots to install: `local::` requests, and local packages that
-are needed but not installed.
+are needed but not installed (or installed at a version below the
+required minimum).

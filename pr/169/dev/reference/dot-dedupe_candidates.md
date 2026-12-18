@@ -16,4 +16,5 @@ Merge identical candidates
 
 ## Value
 
-`cands` with one row per reference, in the order found.
+`cands` with one row per reference (the highest-ranked of identical
+references), in the order found.

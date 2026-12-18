@@ -12,11 +12,12 @@ Abort after a failed installation
 
 - refs:
 
-  (`character`) References in the installation plan.
+  (`character`) Gilead and local references in the installation plan.
 
 - i:
 
-  (`integer`) Index of the reference that failed.
+  (`integer`) Index of the reference that failed, or `0` if installing
+  non-Gilead packages failed.
 
 - parent:
 

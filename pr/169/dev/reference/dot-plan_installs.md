@@ -3,7 +3,8 @@
 Local packages are never installed from a remote reference. When `pkg`
 is `NULL` and a Gilead package hard-depends on the local package (a
 circular dependency), the local package is installed from `root` without
-dependencies, but only if no version of it is installed yet.
+dependencies, but only if it isn't installed yet (or is installed at a
+version below what the Gilead package requires).
 
 ## Usage
 

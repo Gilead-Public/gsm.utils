@@ -1,6 +1,7 @@
 # Record the packages needed by a Gilead package
 
-Also records which local packages it hard-depends on.
+Also records which local packages it hard-depends on, and their minimum
+versions.
 
 ## Usage
 
