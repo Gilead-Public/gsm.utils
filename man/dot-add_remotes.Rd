@@ -25,6 +25,8 @@ local package, by \code{pkg} itself, or by a package in \code{pkg}.}
 }
 \description{
 Only \code{Remotes} for dependencies of \code{dep_types} count. Gilead references to
-local packages are ignored.
+local packages are ignored. Gilead \code{Remotes} of roots (\code{is_local}) for other
+packages are held until a followed dependency reaches that package (see
+\code{\link[=.release_pins]{.release_pins()}}).
 }
 \keyword{internal}

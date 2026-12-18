@@ -27,6 +27,10 @@
 #' highest-numbered pull request, or the first reference found) and warns about
 #' the conflict.
 #'
+#' `Remotes` of the local package (or of packages in `pkg`) also apply to Gilead
+#' packages that are only indirect dependencies, so you can pin any package in
+#' the tree.
+#'
 #' The local package is never installed from a remote reference. If a Gilead
 #' dependency needs the local package and it isn't installed (or is too old),
 #' the local copy is installed.
@@ -696,7 +700,11 @@ NULL
   state$other_remotes <- .empty_other_remotes()
   state$descs <- list()
   state$failed <- character()
-
+  state$pins <- cbind(
+    .parse_remote_refs(character()),
+    requested_by = character()
+  )
+  state$reached <- character()
   for (root in roots) {
     .collect_root(state, root, dep_types)
   }
@@ -785,30 +793,59 @@ NULL
 #' Record the Remotes of a DESCRIPTION
 #'
 #' Only `Remotes` for dependencies of `dep_types` count. Gilead references to
-#' local packages are ignored.
+#' local packages are ignored. Gilead `Remotes` of roots (`is_local`) for other
+#' packages are held until a followed dependency reaches that package (see
+#' [.release_pins()]).
 #'
 #' @inheritParams .pkg-params
 #' @returns `NULL`, invisibly; `state` is updated.
 #' @keywords internal
 .add_remotes <- function(state, desc, requested_by, dep_types, is_local) {
   refs <- .parse_remote_refs(desc$remotes %||% character())
-  refs <- refs[
-    !is.na(refs$package) & refs$package %in% .desc_deps(desc, dep_types),
-    ,
-    drop = FALSE
-  ]
+  refs <- refs[!is.na(refs$package), , drop = FALSE]
+  deps <- .desc_deps(desc, dep_types)
+  is_dep <- refs$package %in% deps
   gilead <- refs$gilead & !refs$package %in% state$local_pkgs
+  if (is_local) {
+    pins <- refs[gilead & !is_dep, , drop = FALSE]
+    pins$requested_by <- rep_len(requested_by, nrow(pins))
+    state$pins <- rbind(state$pins, pins)
+  }
   .add_candidates(
     state,
-    .normalize_default_refs(refs[gilead, , drop = FALSE]),
+    .normalize_default_refs(refs[gilead & is_dep, , drop = FALSE]),
     requested_by,
     is_local
   )
   .add_other_remotes(
     state,
-    refs[!refs$gilead, , drop = FALSE],
+    refs[!refs$gilead & is_dep, , drop = FALSE],
     requested_by,
     is_local
+  )
+  .release_pins(state, deps)
+}
+
+#' Add held root pins for reached packages
+#'
+#' @inheritParams .pkg-params
+#' @param packages (`character`) Packages reached by a followed dependency.
+#' @returns `NULL`, invisibly; `state` is updated.
+#' @keywords internal
+.release_pins <- function(state, packages) {
+  state$reached <- union(state$reached, packages)
+  release <- state$pins$package %in% state$reached
+  if (!any(release)) {
+    return(invisible())
+  }
+  pins <- state$pins[release, , drop = FALSE]
+  state$pins <- state$pins[!release, , drop = FALSE]
+  refs <- pins[setdiff(names(pins), "requested_by")]
+  .add_candidates(
+    state,
+    .normalize_default_refs(refs),
+    pins$requested_by,
+    TRUE
   )
 }
 

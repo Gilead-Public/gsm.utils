@@ -671,3 +671,40 @@ test_that("pkg() ranks refs without @ by their default branch (#165)", {
     "Gilead-Public/gsm.mapping@main (requested by gsm.local (local))"
   )
 })
+
+test_that("pkg() applies root Remotes to indirect Gilead dependencies (#165)", {
+  local_fake_github(list(
+    "Gilead-Public/gsm.kri@dev" = desc_text(
+      "gsm.kri",
+      imports = "gsm.core",
+      remotes = "Gilead-Public/gsm.core@dev"
+    ),
+    "Gilead-Public/gsm.core@dev" = desc_text("gsm.core"),
+    "Gilead-Public/gsm.core@my-fix" = desc_text("gsm.core")
+  ))
+  dir <- local_pkg_dir(desc_text(
+    "gsm.local",
+    imports = "gsm.kri",
+    remotes = c(
+      "Gilead-Public/gsm.kri@dev",
+      "Gilead-Public/gsm.core@my-fix",
+      "Gilead-Public/gsm.unused@x"
+    )
+  ))
+  expected <- c("Gilead-Public/gsm.core@my-fix", "Gilead-Public/gsm.kri@dev")
+  pak_calls <- local_fake_pak()
+  expect_no_warning(result <- suppressMessages(pkg(root = dir, ask = FALSE)))
+  expect_equal(result$ref, expected)
+  expect_equal(purrr::map_chr(pak_calls$calls, "pkg"), expected)
+
+  other <- local_pkg_dir(desc_text(
+    "gsm.other",
+    remotes = "Gilead-Public/gsm.core@my-fix"
+  ))
+  refs <- c("Gilead-Public/gsm.kri@dev", paste0("local::", other))
+  for (pkgs in list(refs, rev(refs))) {
+    local_fake_pak()
+    result <- suppressMessages(pkg(pkgs, ask = FALSE))
+    expect_equal(result$ref, expected)
+  }
+})

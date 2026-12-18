@@ -75,6 +75,10 @@ ranks as \verb{@dev} or \verb{@main}. If references tie, \code{pkg()} picks one 
 highest-numbered pull request, or the first reference found) and warns about
 the conflict.
 
+\code{Remotes} of the local package (or of packages in \code{pkg}) also apply to Gilead
+packages that are only indirect dependencies, so you can pin any package in
+the tree.
+
 The local package is never installed from a remote reference. If a Gilead
 dependency needs the local package and it isn't installed (or is too old),
 the local copy is installed.
